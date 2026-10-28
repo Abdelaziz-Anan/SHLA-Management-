@@ -91,7 +91,7 @@ export interface GroupStudent {
   booking_date: string;
   booking_method: BookingMethod;
   course_price: number;
-  status: 'active' | 'transferred' | 'cancelled';
+  status: 'active' | 'transferred' | 'completed' | 'cancelled';
   notes?: string;
   student?: Student;
   group?: Group;
@@ -147,6 +147,28 @@ export interface StudentTransfer {
   transfer_date: string;
   reason?: string;
   transferred_by?: string;
+  transfer_type?: 'transfer' | 'promotion';
+  from_level?: string;
+  to_level?: string;
+}
+
+export interface FinancialPeriodFilter {
+  type: 'all' | 'year' | 'month';
+  year?: string;
+  month?: string; // "01" - "12" or "YYYY-MM"
+}
+
+export interface MonthlyBreakdownItem {
+  monthNum: string;
+  monthKey: string;
+  monthNameAr: string;
+  totalCollected: number;
+  receivedByManager: number;
+  receivedByCenter: number;
+  totalSettled: number;
+  netTreasury: number;
+  paymentCount: number;
+  hasData: boolean;
 }
 
 export interface AuditLog {

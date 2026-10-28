@@ -10,6 +10,7 @@ import { GroupStudent, Group, BookingMethod, PaymentMethod } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { exportStudentsToCSV } from '@/lib/export-utils';
 import { StatusBadge } from '@/components/StatusBadge';
+import { TransferStudentModal } from '@/components/TransferStudentModal';
 import { useLanguage } from '@/lib/language-context';
 import {
   GraduationCap,
@@ -32,8 +33,9 @@ export default function StudentsPage() {
   const [students, setStudents] = useState<GroupStudent[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Fully Paid' | 'Partially Paid' | 'Not Paid'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Fully Paid' | 'Partially Paid' | 'Not Paid' | 'Completed'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [transferModalStudent, setTransferModalStudent] = useState<GroupStudent | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -98,8 +100,10 @@ export default function StudentsPage() {
   const filteredStudents = useMemo(() => {
     let list = students;
 
-    if (statusFilter !== 'all') {
-      list = list.filter(s => s.payment_status === statusFilter);
+    if (statusFilter === 'Completed') {
+      list = list.filter(s => s.status === 'completed');
+    } else if (statusFilter !== 'all') {
+      list = list.filter(s => s.status === 'active' && s.payment_status === statusFilter);
     }
 
     if (search.trim()) {
@@ -176,6 +180,8 @@ export default function StudentsPage() {
     return `https://wa.me/${formatted}?text=${msg}`;
   };
 
+  const completedCount = useMemo(() => students.filter(s => s.status === 'completed').length, [students]);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header Bar */}
@@ -188,7 +194,7 @@ export default function StudentsPage() {
             <span>دليل الطلاب والاشتراكات</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            دليل الطلاب المسجلين، فحص الأرقام، وتتبع المبالغ المتبقية
+            دليل الطلاب المسجلين، ترقية المستويات مع الاحتفاظ بالسجلات القديمة، وتتبع المتبقي
           </p>
         </div>
 
@@ -279,6 +285,20 @@ export default function StudentsPage() {
           >
             غير مدفوع
           </button>
+
+          {completedCount > 0 && (
+            <button
+              onClick={() => setStatusFilter('Completed')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 flex items-center gap-1 ${
+                statusFilter === 'Completed'
+                  ? 'bg-teal-700 text-white shadow-sm'
+                  : 'bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200/60'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>الناجحين بالمستوى ({completedCount})</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -292,9 +312,12 @@ export default function StudentsPage() {
           </div>
         ) : (
           filteredStudents.map(gs => {
+            const isCompleted = gs.status === 'completed';
             const isPaid = gs.payment_status === 'Fully Paid';
             const isPartial = gs.payment_status === 'Partially Paid';
-            const statusLightBar = isPaid
+            const statusLightBar = isCompleted
+              ? 'from-teal-500 via-teal-400 to-transparent'
+              : isPaid
               ? 'from-emerald-500 via-emerald-400 to-transparent'
               : isPartial
               ? 'from-amber-500 via-amber-400 to-transparent'
@@ -311,88 +334,105 @@ export default function StudentsPage() {
                 <div>
                   {/* Card Top */}
                   <div className="flex items-start justify-between pb-3 border-b border-slate-100 gap-2">
-                  <div className="overflow-hidden pr-1">
-                    <h3 className="font-black text-sm sm:text-base text-slate-900 truncate">
-                      {gs.student?.full_name}
-                    </h3>
-                    <div className="flex items-center gap-2 mt-1" dir="ltr">
-                      <a
-                        href={`tel:${gs.student?.phone}`}
-                        className="text-xs text-slate-500 font-semibold hover:text-blue-600 flex items-center gap-1"
-                      >
-                        <Phone className="w-3 h-3 text-slate-400" />
-                        <span>{gs.student?.phone}</span>
-                      </a>
-                      {gs.student?.phone && (
+                    <div className="overflow-hidden pr-1">
+                      <h3 className="font-black text-sm sm:text-base text-slate-900 truncate">
+                        {gs.student?.full_name}
+                      </h3>
+                      <div className="flex items-center gap-2 mt-1" dir="ltr">
                         <a
-                          href={getWhatsAppLink(gs.student.phone, gs.student.full_name)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-emerald-600 p-0.5 hover:bg-emerald-50 rounded"
-                          title="واتساب"
+                          href={`tel:${gs.student?.phone}`}
+                          className="text-xs text-slate-500 font-semibold hover:text-blue-600 flex items-center gap-1"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
+                          <Phone className="w-3 h-3 text-slate-400" />
+                          <span>{gs.student?.phone}</span>
                         </a>
-                      )}
+                        {gs.student?.phone && (
+                          <a
+                            href={getWhatsAppLink(gs.student.phone, gs.student?.full_name || 'طالب')}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-emerald-600 p-0.5 hover:bg-emerald-50 rounded"
+                            title="واتساب"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {isCompleted ? (
+                      <StatusBadge status="completed" type="enrollment" />
+                    ) : (
+                      <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+                    )}
+                  </div>
+
+                  {/* Info Pills */}
+                  <div className="mt-3.5 space-y-2 text-xs text-slate-600">
+                    <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                      <span className="text-slate-500 font-semibold text-[11px]">المجموعة:</span>
+                      <span className="font-black text-blue-700 truncate max-w-[170px]">
+                        #{gs.group?.group_number} ({gs.group?.course_name})
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-medium">المسدد:</span>
+                      <span className="font-black text-emerald-600 text-sm">{formatCurrency(gs.total_paid || 0)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500 font-medium">المتبقي:</span>
+                      <span className="font-black text-rose-600 text-sm">{formatCurrency(gs.remaining_balance || 0)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
+                      <span>وسيلة: {gs.booking_method}</span>
+                      <span>{formatDate(gs.booking_date)}</span>
                     </div>
                   </div>
-                  <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
                 </div>
 
-                {/* Info Pills */}
-                <div className="mt-3.5 space-y-2 text-xs text-slate-600">
-                  <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-500 font-semibold text-[11px]">المجموعة:</span>
-                    <span className="font-black text-blue-700 truncate max-w-[170px]">
-                      #{gs.group?.group_number} ({gs.group?.course_name})
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">المسدد:</span>
-                    <span className="font-black text-emerald-600 text-sm">{formatCurrency(gs.total_paid || 0)}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500 font-medium">المتبقي:</span>
-                    <span className="font-black text-rose-600 text-sm">{formatCurrency(gs.remaining_balance || 0)}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
-                    <span>وسيلة: {gs.booking_method}</span>
-                    <span>{formatDate(gs.booking_date)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
-                <Link
-                  href={`/students/${gs.id}`}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs rounded-xl transition-all active:scale-98"
-                >
-                  <CreditCard className="w-4 h-4" />
-                  <span>الملف الشخصي والدفعات</span>
-                  <ChevronLeft className="w-4 h-4" />
-                </Link>
-
-                {isManager && (
-                  <button
-                    onClick={(e) => handleDeleteStudent(e, gs.id, gs.student?.full_name || 'الطالب')}
-                    className="p-2.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 rounded-xl border border-slate-200 hover:border-rose-200 transition-colors"
-                    title="حذف هذا الطالب نهائياً (المديرة فقط)"
+                {/* Action Buttons */}
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+                  <Link
+                    href={`/students/${gs.id}`}
+                    className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs rounded-xl transition-all active:scale-98"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <CreditCard className="w-4 h-4" />
+                    <span>الملف الشخصي</span>
+                    <ChevronLeft className="w-4 h-4" />
+                  </Link>
+
+                  {/* Transfer / Promotion Button */}
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setTransferModalStudent(gs);
+                    }}
+                    className="p-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-xl border border-amber-200 transition-colors"
+                    title="نقل لمجموعة أخرى أو نجاح وترقية للمستوى التالي"
+                  >
+                    <GraduationCap className="w-4 h-4 text-amber-600" />
                   </button>
-                )}
+
+                  {isManager && (
+                    <button
+                      onClick={(e) => handleDeleteStudent(e, gs.id, gs.student?.full_name || 'الطالب')}
+                      className="p-2.5 text-rose-500 hover:bg-rose-50 hover:text-rose-700 rounded-xl border border-slate-200 hover:border-rose-200 transition-colors"
+                      title="حذف هذا الطالب نهائياً (المديرة فقط)"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
             );
           })
         )}
       </div>
 
-      {/* ADD STUDENT MODAL (RESPONSIVE) */}
+      {/* ADD STUDENT MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 my-8 animate-in zoom-in-95 duration-200">
@@ -455,45 +495,48 @@ export default function StudentsPage() {
                   <select
                     value={formData.group_id}
                     onChange={e => setFormData({ ...formData, group_id: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:ring-2 focus:ring-blue-500"
                   >
                     {groups.map(g => (
                       <option key={g.id} value={g.id}>
-                        مجموعة #{g.group_number} ({g.course_name} - {g.trainer_name})
+                        مجموعة #{g.group_number} - {g.course_name} ({g.level})
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">طريقة الحجز</label>
+                  <label className="block font-bold text-slate-700 mb-1">طريقة الحجز *</label>
                   <select
                     value={formData.booking_method}
                     onChange={e => setFormData({ ...formData, booking_method: e.target.value as BookingMethod })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="Center">Academy (من مقر الأكاديمية)</option>
+                    <option value="Center">Center (مكتب السنتر)</option>
                     <option value="V.cash">V.cash (فودافون كاش)</option>
                     <option value="InstaPay">InstaPay (إنستاباي)</option>
                     <option value="Bank Transfer">تحويل بنكي</option>
+                    <option value="Other">أخرى</option>
                   </select>
                 </div>
               </div>
 
-              {/* Initial Payment */}
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
-                  <CreditCard className="w-4 h-4 text-emerald-600" />
-                  <span>الدفعة المبدئية عند التسجيل</span>
-                </h4>
+              {/* Initial Payment Section */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <Receipt className="w-4 h-4 text-emerald-600" />
+                    <span>سداد دفعة أولى عند الحجز (اختياري)</span>
+                  </span>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-600 mb-1 font-semibold">المبلغ المدفوع (EGP)</label>
+                    <label className="block text-slate-600 mb-1 font-semibold">المبلغ المدفوع (ج.م)</label>
                     <input
                       type="text"
                       inputMode="numeric"
-                      placeholder="أدخل المبلغ (مثال: 500)"
+                      placeholder="0"
                       value={formData.initial_payment_amount ? formData.initial_payment_amount : ''}
                       onChange={e => {
                         const val = e.target.value.replace(/[^0-9]/g, '');
@@ -558,6 +601,16 @@ export default function StudentsPage() {
           </div>
         </div>
       )}
+
+      {/* TRANSFER / PROMOTION MODAL */}
+      <TransferStudentModal
+        isOpen={Boolean(transferModalStudent)}
+        onClose={() => setTransferModalStudent(null)}
+        enrollment={transferModalStudent}
+        onSuccess={() => {
+          loadData();
+        }}
+      />
     </div>
   );
 }

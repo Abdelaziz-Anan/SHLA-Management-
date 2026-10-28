@@ -1,21 +1,92 @@
-import { FinanceSummary, Settlement } from '@/types';
+import { FinanceSummary, Settlement, Payment, FinancialPeriodFilter, MonthlyBreakdownItem } from '@/types';
 import { store } from '@/lib/store';
 import { getCurrentUser } from './auth-service';
 
-export function getFinanceSummary(filterMonth?: string): FinanceSummary {
+export const ARABIC_MONTHS = [
+  { num: '01', name: 'يناير', en: 'January' },
+  { num: '02', name: 'فبراير', en: 'February' },
+  { num: '03', name: 'مارس', en: 'March' },
+  { num: '04', name: 'أبريل', en: 'April' },
+  { num: '05', name: 'مايو', en: 'May' },
+  { num: '06', name: 'يونيو', en: 'June' },
+  { num: '07', name: 'يوليو', en: 'July' },
+  { num: '08', name: 'أغسطس', en: 'August' },
+  { num: '09', name: 'سبتمبر', en: 'September' },
+  { num: '10', name: 'أكتوبر', en: 'October' },
+  { num: '11', name: 'نوفمبر', en: 'November' },
+  { num: '12', name: 'ديسمبر', en: 'December' },
+];
+
+export function extractYearMonth(dateStr?: string): { year: string; month: string; yearMonth: string } {
+  if (!dateStr) return { year: '', month: '', yearMonth: '' };
+  const clean = dateStr.split('T')[0].replace(/\//g, '-');
+  const parts = clean.split('-');
+  const year = parts[0] || '';
+  const month = parts[1] ? parts[1].padStart(2, '0') : '';
+  return { year, month, yearMonth: year && month ? `${year}-${month}` : year };
+}
+
+export function getAvailableFinancialYears(): string[] {
+  const years = new Set<string>();
+  const currentYear = new Date().getFullYear().toString();
+  years.add(currentYear);
+  years.add((Number(currentYear) - 1).toString());
+  years.add((Number(currentYear) + 1).toString());
+
+  const payments = store.getPayments();
+  payments.forEach(p => {
+    const ym = extractYearMonth(p.payment_date);
+    if (ym.year) years.add(ym.year);
+  });
+
+  const settlements = store.getSettlements();
+  settlements.forEach(s => {
+    const ym = extractYearMonth(s.settlement_date);
+    if (ym.year) years.add(ym.year);
+  });
+
+  const groups = store.getGroups();
+  groups.forEach(g => {
+    const ym = extractYearMonth(g.start_date);
+    if (ym.year) years.add(ym.year);
+  });
+
+  return Array.from(years).sort((a, b) => b.localeCompare(a));
+}
+
+export function getFinanceSummary(filter?: string | FinancialPeriodFilter): FinanceSummary {
   const validPayments = store.getPayments().filter(p => p.status === 'valid');
   const accounts = store.getAccounts();
   const allSettlements = store.getSettlements();
-  const groupStudents = store.getGroupStudents().filter(gs => gs.status === 'active');
+  const groupStudents = store.getGroupStudents().filter(gs => gs.status === 'active' || gs.status === 'completed');
   const groups = store.getGroups();
-  const students = store.getStudents();
 
-  // Filter payments by month if provided (e.g., "2025-10" or "2026-08")
   let payments = validPayments;
   let settlements = allSettlements;
-  if (filterMonth) {
-    payments = validPayments.filter(p => p.payment_date.startsWith(filterMonth));
-    settlements = allSettlements.filter(s => s.settlement_date.startsWith(filterMonth));
+
+  // Resolve filter
+  let periodPrefix = '';
+  if (typeof filter === 'string' && filter.trim() !== '') {
+    periodPrefix = filter.trim();
+  } else if (filter && typeof filter === 'object') {
+    if (filter.type === 'month' && filter.year && filter.month) {
+      const m = filter.month.padStart(2, '0');
+      periodPrefix = `${filter.year}-${m}`;
+    } else if (filter.type === 'year' && filter.year) {
+      periodPrefix = filter.year;
+    }
+  }
+
+  if (periodPrefix) {
+    payments = validPayments.filter(p => {
+      const { yearMonth, year } = extractYearMonth(p.payment_date);
+      return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+    });
+
+    settlements = allSettlements.filter(s => {
+      const { yearMonth, year } = extractYearMonth(s.settlement_date);
+      return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+    });
   }
 
   const accountMap = new Map(accounts.map(a => [a.id, a]));
@@ -61,18 +132,21 @@ export function getFinanceSummary(filterMonth?: string): FinanceSummary {
     }
   }
 
-  // Calculate total settled to manager
-  let totalSettled = settlements.reduce((sum, s) => sum + s.amount, 0);
-  let remainingWithCenter = Math.max(0, centerReceived - totalSettled);
+  // Calculate total settled to manager in this period
+  const totalSettled = settlements.reduce((sum, s) => sum + s.amount, 0);
 
-  // Pre-aggregate payments sum per group_student_id in O(P)
+  // If a specific period is selected, remainingWithCenter reflects net treasury collected minus settled in that period
+  // When all-time, it reflects total current physical desk cash remaining
+  const remainingWithCenter = Math.max(0, centerReceived - totalSettled);
+
+  // Pre-aggregate payments sum per group_student_id
   const paidMap = new Map<string, number>();
   for (let i = 0; i < validPayments.length; i++) {
     const p = validPayments[i];
     paidMap.set(p.group_student_id, (paidMap.get(p.group_student_id) || 0) + p.amount);
   }
 
-  // Calculate outstanding in single O(GS) pass
+  // Outstanding dues
   let totalOutstanding = 0;
   for (let i = 0; i < groupStudents.length; i++) {
     const gs = groupStudents[i];
@@ -80,8 +154,8 @@ export function getFinanceSummary(filterMonth?: string): FinanceSummary {
     totalOutstanding += Math.max(0, gs.course_price - paid);
   }
 
-  // Active enrolled students count (students who are actually in active groups)
-  const activeEnrolledStudentIds = new Set(groupStudents.map(gs => gs.student_id));
+  // Active enrolled students count
+  const activeEnrolledStudentIds = new Set(groupStudents.filter(gs => gs.status === 'active').map(gs => gs.student_id));
   const activeStudentCount = activeEnrolledStudentIds.size;
 
   return {
@@ -97,8 +171,90 @@ export function getFinanceSummary(filterMonth?: string): FinanceSummary {
   };
 }
 
-export function getSettlementHistory(): Settlement[] {
-  return store.getSettlements().sort((a, b) => b.settlement_date.localeCompare(a.settlement_date));
+/**
+ * Returns month-by-month financial breakdown for all 12 months of a specific year
+ */
+export function getYearlyMonthlyBreakdown(year: string): MonthlyBreakdownItem[] {
+  const breakdown: MonthlyBreakdownItem[] = [];
+
+  for (const m of ARABIC_MONTHS) {
+    const monthKey = `${year}-${m.num}`;
+    const summary = getFinanceSummary(monthKey);
+    const hasData = summary.payment_count > 0 || summary.total_settled_to_manager > 0;
+
+    breakdown.push({
+      monthNum: m.num,
+      monthKey,
+      monthNameAr: m.name,
+      totalCollected: summary.total_collected,
+      receivedByManager: summary.received_by_manager,
+      receivedByCenter: summary.received_by_center,
+      totalSettled: summary.total_settled_to_manager,
+      netTreasury: summary.remaining_with_center,
+      paymentCount: summary.payment_count,
+      hasData,
+    });
+  }
+
+  return breakdown;
+}
+
+/**
+ * Returns enriched payments list for a specific period (e.g. "2025-10" or "2026")
+ */
+export function getDetailedPaymentsForPeriod(periodPrefix?: string): any[] {
+  const allPayments = store.getPayments().filter(p => p.status === 'valid');
+  const groupStudents = store.getGroupStudents();
+  const students = store.getStudents();
+  const groups = store.getGroups();
+  const accounts = store.getAccounts();
+
+  const studentMap = new Map(students.map(s => [s.id, s]));
+  const groupMap = new Map(groups.map(g => [g.id, g]));
+  const gsMap = new Map(groupStudents.map(gs => [gs.id, gs]));
+  const accountMap = new Map(accounts.map(a => [a.id, a]));
+
+  let filtered = allPayments;
+  if (periodPrefix && periodPrefix !== 'all') {
+    filtered = allPayments.filter(p => {
+      const { yearMonth, year } = extractYearMonth(p.payment_date);
+      return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+    });
+  }
+
+  return filtered
+    .map(p => {
+      const gs = gsMap.get(p.group_student_id);
+      const student = gs ? studentMap.get(gs.student_id) : undefined;
+      const group = gs ? groupMap.get(gs.group_id) : undefined;
+      const account = p.receiving_account_id ? accountMap.get(p.receiving_account_id) : undefined;
+
+      let receivingName = account?.account_name || 'خزينة الأكاديمية';
+      if (p.custom_receiving_account && p.custom_receiving_account.trim() !== '') {
+        receivingName = p.custom_receiving_account.trim();
+      }
+
+      return {
+        ...p,
+        groupStudent: gs,
+        student,
+        group,
+        receiving_account: account,
+        receiving_account_display: receivingName,
+      };
+    })
+    .sort((a, b) => b.payment_date.localeCompare(a.payment_date));
+}
+
+export function getSettlementHistory(periodPrefix?: string): Settlement[] {
+  let settlements = store.getSettlements();
+  if (periodPrefix && periodPrefix !== 'all') {
+    settlements = settlements.filter(s => {
+      const { yearMonth, year } = extractYearMonth(s.settlement_date);
+      return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+    });
+  }
+  return settlements.sort((a, b) => b.settlement_date.localeCompare(a.settlement_date));
 }
 
 export function recordSettlement(data: {

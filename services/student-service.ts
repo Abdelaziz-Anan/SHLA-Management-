@@ -1,4 +1,4 @@
-import { Student, GroupStudent, BookingMethod, StudentTransfer, Payment } from '@/types';
+import { Student, GroupStudent, BookingMethod, StudentTransfer, Payment, PaymentMethod } from '@/types';
 import { store } from '@/lib/store';
 import { getPaymentStatus } from '@/lib/utils';
 import { getCurrentUser } from './auth-service';
@@ -10,7 +10,11 @@ export function checkPhoneDuplicate(phone: string): Student | null {
   return students.find(s => s.phone.trim() === cleanPhone) || null;
 }
 
-export function getGroupStudentsWithDetails(groupId?: string, search?: string): GroupStudent[] {
+export function getGroupStudentsWithDetails(
+  groupId?: string,
+  search?: string,
+  statusFilter?: 'all' | 'active' | 'completed' | 'transferred'
+): GroupStudent[] {
   let groupStudents = store.getGroupStudents();
   const students = store.getStudents();
   const groups = store.getGroups();
@@ -18,9 +22,19 @@ export function getGroupStudentsWithDetails(groupId?: string, search?: string): 
   const accounts = store.getAccounts();
 
   if (groupId) {
-    groupStudents = groupStudents.filter(gs => gs.group_id === groupId && gs.status === 'active');
+    if (statusFilter && statusFilter !== 'all') {
+      groupStudents = groupStudents.filter(gs => gs.group_id === groupId && gs.status === statusFilter);
+    } else {
+      // Return all active and completed students (and transferred if present)
+      groupStudents = groupStudents.filter(gs => gs.group_id === groupId && gs.status !== 'cancelled');
+    }
   } else {
-    groupStudents = groupStudents.filter(gs => gs.status === 'active');
+    if (statusFilter && statusFilter !== 'all') {
+      groupStudents = groupStudents.filter(gs => gs.status === statusFilter);
+    } else {
+      // By default show all non-cancelled students
+      groupStudents = groupStudents.filter(gs => gs.status !== 'cancelled');
+    }
   }
 
   // Pre-index collections into O(1) Map lookups
@@ -57,7 +71,7 @@ export function getGroupStudentsWithDetails(groupId?: string, search?: string): 
 
     const remaining_balance = Math.max(0, gs.course_price - total_paid);
     const payment_status = getPaymentStatus(gs.course_price, total_paid);
-    
+
     // Resolve receiving account display
     const firstPay = studentPayments[0];
     let receiving_account_number = '-';
@@ -185,7 +199,7 @@ export function addStudentToGroup(data: {
   );
 
   if (existingEnrollment) {
-    throw new Error('الطالب مسجل بالفعل في هذه المجموعة');
+    throw new Error('الطالب مسجل بالفعل كطالب نشط في هذه المجموعة');
   }
 
   // 3. Create GroupStudent record
@@ -338,10 +352,16 @@ export function updateStudentEnrollmentDetails(
   });
 }
 
+/**
+ * Standard Group Transfer (Same level / shift schedule):
+ * - Old enrollment marked as 'transferred'
+ * - Payments migrate to the new group so student balance is preserved
+ */
 export function transferStudentGroup(
   groupStudentId: string,
   newGroupId: string,
-  reason: string
+  reason: string,
+  migratePayments: boolean = true
 ): GroupStudent {
   const currentUser = getCurrentUser();
   const groupStudents = store.getGroupStudents();
@@ -372,27 +392,30 @@ export function transferStudentGroup(
 
   const newEnrollmentId = `gs-${Date.now()}`;
 
-  // Migrate existing payments from old enrollment to new enrollment so paid balance is preserved
+  // Migrate existing payments if requested
   const allPayments = store.getPayments();
   let totalMigratedPaid = 0;
   let hasPaymentsToMigrate = false;
-  const updatedPayments = allPayments.map(p => {
-    if (p.group_student_id === groupStudentId) {
-      hasPaymentsToMigrate = true;
-      if (p.status === 'valid') {
-        totalMigratedPaid += p.amount;
-      }
-      return {
-        ...p,
-        group_student_id: newEnrollmentId,
-        notes: (p.notes ? p.notes + ' ' : '') + `[منقول من مجموعة #${oldGroup?.group_number || oldGroupId}]`,
-      };
-    }
-    return p;
-  });
 
-  if (hasPaymentsToMigrate) {
-    store.savePayments(updatedPayments);
+  if (migratePayments) {
+    const updatedPayments = allPayments.map(p => {
+      if (p.group_student_id === groupStudentId) {
+        hasPaymentsToMigrate = true;
+        if (p.status === 'valid') {
+          totalMigratedPaid += p.amount;
+        }
+        return {
+          ...p,
+          group_student_id: newEnrollmentId,
+          notes: (p.notes ? p.notes + ' ' : '') + `[منقول من مجموعة #${oldGroup?.group_number || oldGroupId}]`,
+        };
+      }
+      return p;
+    });
+
+    if (hasPaymentsToMigrate) {
+      store.savePayments(updatedPayments);
+    }
   }
 
   // Calculate new remaining balance
@@ -421,12 +444,128 @@ export function transferStudentGroup(
   groupStudents[index] = oldEnrollment;
   store.saveGroupStudents([newEnrollment, ...groupStudents]);
 
+  // Log in student_transfers table
+  const students = store.getStudents();
+  const student = students.find(s => s.id === oldEnrollment.student_id);
+
   store.addAuditLog({
     user_id: currentUser?.id,
     user_name: currentUser?.full_name,
-    action: `نقل الطالب إلى المجموعة رقم #${newGroup.group_number} (السبب: ${reason})`,
+    action: `نقل الطالب (${student?.full_name || 'طالب'}) إلى المجموعة رقم #${newGroup.group_number} (السبب: ${reason})`,
     entity_type: 'StudentTransfer',
     entity_id: oldEnrollment.student_id,
+  });
+
+  return newEnrollment;
+}
+
+/**
+ * Level Promotion / Graduation to Next Level:
+ * - Old enrollment status becomes 'completed' (Passed / Graduated)
+ * - CRITICAL: Old enrollment and ALL its payments STAY IN THE OLD GROUP and PAST MONTH!
+ *   This preserves historical financial figures for the past month.
+ * - Creates a new active enrollment in the target group (Level 2) with Level 2 course price.
+ * - Optionally accepts an initial payment for the new level.
+ */
+export function promoteStudentToNextLevel(data: {
+  groupStudentId: string;
+  newGroupId: string;
+  reason?: string;
+  initialPayment?: {
+    amount: number;
+    payment_method: PaymentMethod;
+    receiving_account_id: string;
+    custom_receiving_account?: string;
+    notes?: string;
+  };
+}): GroupStudent {
+  const currentUser = getCurrentUser();
+  const groupStudents = store.getGroupStudents();
+  const index = groupStudents.findIndex(gs => gs.id === data.groupStudentId);
+  if (index === -1) throw new Error('تسجيل الطالب غير موجود');
+
+  const oldEnrollment = groupStudents[index];
+  const oldGroupId = oldEnrollment.group_id;
+  const groups = store.getGroups();
+  const oldGroup = groups.find(g => g.id === oldGroupId);
+  const newGroup = groups.find(g => g.id === data.newGroupId);
+
+  if (!newGroup) throw new Error('المجموعة المحول إليها غير موجودة');
+  if (oldGroupId === data.newGroupId) {
+    throw new Error('يرجى اختيار مجموعة مختلفة عن المجموعة الحالية');
+  }
+
+  // Check if student already has active enrollment in newGroupId
+  const alreadyInNewGroup = groupStudents.find(
+    gs => gs.student_id === oldEnrollment.student_id && gs.group_id === data.newGroupId && gs.status === 'active'
+  );
+  if (alreadyInNewGroup) {
+    throw new Error(`الطالب مسجل بالفعل كطالب نشط في مجموعة #${newGroup.group_number}`);
+  }
+
+  // 1. Mark old enrollment as 'completed' (Graduated / Level Passed)
+  // CRITICAL: Payments are NOT moved. They belong to Level 1 in the past month.
+  const graduationReason = data.reason || `اجتياز ${oldGroup?.level || 'المستوى'} بنجاح والترقية إلى #${newGroup.group_number} (${newGroup.level})`;
+  oldEnrollment.status = 'completed';
+  oldEnrollment.notes = (oldEnrollment.notes ? oldEnrollment.notes + ' | ' : '') + `[أتم المستوى بنجاح - تم الانتقال إلى #${newGroup.group_number}]`;
+  oldEnrollment.updated_at = new Date().toISOString();
+  groupStudents[index] = oldEnrollment;
+
+  // 2. Create new active enrollment in target group (Level 2)
+  const newEnrollmentId = `gs-${Date.now()}`;
+  const initialAmount = data.initialPayment && data.initialPayment.amount > 0 ? Number(data.initialPayment.amount) : 0;
+  const newEnrollment: GroupStudent = {
+    id: newEnrollmentId,
+    group_id: data.newGroupId,
+    student_id: oldEnrollment.student_id,
+    booking_date: new Date().toISOString().split('T')[0],
+    booking_method: oldEnrollment.booking_method,
+    course_price: newGroup.course_price,
+    total_paid: initialAmount,
+    remaining_balance: Math.max(0, newGroup.course_price - initialAmount),
+    status: 'active',
+    notes: `ترقية بعد النجاح في ${oldGroup?.level || 'المستوى السابق'} (مجموعة #${oldGroup?.group_number}): ${graduationReason}`,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  // 3. Record initial payment for the new level if provided
+  if (initialAmount > 0 && data.initialPayment) {
+    const payments = store.getPayments();
+    const newPayment: Payment = {
+      id: `pay-${Date.now()}`,
+      group_student_id: newEnrollmentId,
+      amount: initialAmount,
+      payment_date: new Date().toISOString().split('T')[0],
+      payment_method: data.initialPayment.payment_method,
+      receiving_account_id: data.initialPayment.receiving_account_id,
+      custom_receiving_account: data.initialPayment.custom_receiving_account,
+      created_by: currentUser?.id,
+      status: 'valid',
+      notes: data.initialPayment.notes || `دفعة أولى لاشتراك ${newGroup.level} (مجموعة #${newGroup.group_number})`,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    store.savePayments([newPayment, ...payments]);
+  }
+
+  store.saveGroupStudents([newEnrollment, ...groupStudents]);
+
+  // 4. Log audit event
+  const students = store.getStudents();
+  const student = students.find(s => s.id === oldEnrollment.student_id);
+
+  store.addAuditLog({
+    user_id: currentUser?.id,
+    user_name: currentUser?.full_name,
+    action: `نجاح واجتياز الطالب "${student?.full_name || 'طالب'}" وترقيته من #${oldGroup?.group_number} (${oldGroup?.level || ''}) إلى #${newGroup.group_number} (${newGroup.level})`,
+    entity_type: 'StudentPromotion',
+    entity_id: oldEnrollment.student_id,
+    new_data: {
+      from_group: oldGroup?.group_number,
+      to_group: newGroup.group_number,
+      reason: graduationReason,
+    },
   });
 
   return newEnrollment;

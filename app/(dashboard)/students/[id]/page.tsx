@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { getGroupStudentById, transferStudentGroup, deleteStudentEnrollment } from '@/services/student-service';
+import { getGroupStudentById, deleteStudentEnrollment } from '@/services/student-service';
 import {
   getPaymentsByGroupStudent,
   recordPayment,
@@ -18,6 +18,7 @@ import { GroupStudent, Payment, PaymentMethod, Group } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ReceiptModal } from '@/components/ReceiptModal';
+import { TransferStudentModal } from '@/components/TransferStudentModal';
 import { useLanguage } from '@/lib/language-context';
 import {
   GraduationCap,
@@ -78,11 +79,6 @@ export default function StudentProfilePage() {
   const [editPayStatus, setEditPayStatus] = useState<'valid' | 'reversed'>('valid');
   const [editPayError, setEditPayError] = useState<string>('');
 
-  // Transfer Form
-  const [targetGroupId, setTargetGroupId] = useState<string>('');
-  const [transferReason, setTransferReason] = useState<string>('تغيير الموعد المناسب للطالب');
-  const [transferError, setTransferError] = useState<string>('');
-
   const [currentUser, setCurrentUser] = useState<any>(null);
   const isManager = currentUser?.role === 'manager';
 
@@ -96,12 +92,6 @@ export default function StudentProfilePage() {
     }
     const allGroups = getGroups({ status: 'active' });
     setGroups(allGroups);
-    const otherGroups = allGroups.filter(g => g.id !== detail?.group_id);
-    if (otherGroups.length > 0) {
-      setTargetGroupId(otherGroups[0].id);
-    } else {
-      setTargetGroupId('');
-    }
   };
 
   useEffect(() => {
@@ -253,51 +243,6 @@ export default function StudentProfilePage() {
     }
   };
 
-  const handleOpenTransferModal = () => {
-    const otherGroups = groups.filter(g => g.id !== gs?.group_id);
-    if (otherGroups.length === 0) {
-      alert('لا توجد مجموعات دراسية أخرى نشطة متاحة للنقل إليها');
-      return;
-    }
-    setTargetGroupId(otherGroups[0].id);
-    setTransferReason('تغيير الموعد المناسب للطالب');
-    setTransferError('');
-    setIsTransferModalOpen(true);
-  };
-
-  const handleTransfer = (e: React.FormEvent) => {
-    e.preventDefault();
-    setTransferError('');
-
-    if (!targetGroupId) {
-      setTransferError('يرجى اختيار المجموعة الدراسية الجديدة');
-      return;
-    }
-
-    if (targetGroupId === gs?.group_id) {
-      setTransferError('يرجى اختيار مجموعة مختلفة عن مجموعة الطالب الحالية');
-      return;
-    }
-
-    if (!transferReason.trim()) {
-      setTransferError('يرجى كتابة سبب التحويل / النقل');
-      return;
-    }
-
-    try {
-      const newEnrollment = transferStudentGroup(gsId, targetGroupId, transferReason.trim());
-      setIsTransferModalOpen(false);
-      alert('تم نقل الطالب بنجاح إلى المجموعة الجديدة مع ترحيل كافة المدفوعات السابقة');
-      if (newEnrollment && newEnrollment.id) {
-        window.location.href = `/students/${newEnrollment.id}`;
-      } else {
-        window.location.href = '/students';
-      }
-    } catch (err: any) {
-      setTransferError(err.message || 'فشل نقل الطالب');
-    }
-  };
-
   const getWhatsAppLink = (phone: string, studentName: string) => {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const formatted = cleanPhone.startsWith('0') ? `2${cleanPhone}` : cleanPhone;
@@ -315,6 +260,9 @@ export default function StudentProfilePage() {
       </div>
     );
   }
+
+  const isCompleted = gs.status === 'completed';
+  const isTransferred = gs.status === 'transferred';
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
@@ -348,7 +296,13 @@ export default function StudentProfilePage() {
               <span className="text-xs font-black px-3 py-1 bg-slate-100 text-slate-700 rounded-xl">
                 معرف الطالب #{gs.student_id.slice(-6)}
               </span>
-              <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+              {isCompleted ? (
+                <StatusBadge status="completed" type="enrollment" />
+              ) : isTransferred ? (
+                <StatusBadge status="transferred" type="enrollment" />
+              ) : (
+                <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+              )}
             </div>
 
             <h1 className="text-xl sm:text-3xl font-black text-slate-900 mt-2 sm:mt-3 tracking-tight">
@@ -380,7 +334,7 @@ export default function StudentProfilePage() {
                 href={`/groups/${gs.group_id}`}
                 className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-xl border border-blue-100 hover:bg-blue-100 transition-colors"
               >
-                <span>مجموعة #{gs.group?.group_number} ({gs.group?.course_name})</span>
+                <span>مجموعة #{gs.group?.group_number} ({gs.group?.course_name} - {gs.group?.level})</span>
               </Link>
             </div>
           </div>
@@ -396,11 +350,11 @@ export default function StudentProfilePage() {
             </button>
 
             <button
-              onClick={handleOpenTransferModal}
+              onClick={() => setIsTransferModalOpen(true)}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all active:scale-98"
             >
-              <ArrowRightLeft className="w-4 h-4 text-amber-400" />
-              <span>نقل لمجموعة أخرى</span>
+              <GraduationCap className="w-4 h-4 text-emerald-400" />
+              <span>نقل / ترقية لمستوى جديد</span>
             </button>
 
             {isManager && (
@@ -441,7 +395,7 @@ export default function StudentProfilePage() {
         </div>
       </div>
 
-      {/* PAYMENTS HISTORY SECTION (DUAL-VIEW: DESKTOP TABLE + MOBILE CARDS) */}
+      {/* PAYMENTS HISTORY SECTION */}
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
@@ -461,7 +415,7 @@ export default function StudentProfilePage() {
           </div>
         ) : (
           <>
-            {/* MOBILE CARDS VIEW (md:hidden) */}
+            {/* MOBILE CARDS VIEW */}
             <div className="block md:hidden divide-y divide-slate-100">
               {payments.map(pay => (
                 <div
@@ -538,7 +492,7 @@ export default function StudentProfilePage() {
               ))}
             </div>
 
-            {/* DESKTOP TABLE VIEW (hidden md:block) */}
+            {/* DESKTOP TABLE VIEW */}
             <div className="hidden md:block overflow-x-auto max-h-[500px] overflow-y-auto">
               <table className="w-full text-right text-xs">
                 <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-md text-slate-500 font-bold border-b border-slate-200/80 z-10 shadow-2xs">
@@ -613,7 +567,7 @@ export default function StudentProfilePage() {
                             onClick={() => handleReverse(pay.id)}
                             className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-xl font-bold border border-rose-200 flex items-center gap-1"
                           >
-                            <RotateCcw className="w-3 h-3" />
+                            <RotateCcw className="w-3.5 h-3.5" />
                             <span>إلغاء</span>
                           </button>
                         )}
@@ -649,64 +603,61 @@ export default function StudentProfilePage() {
                 </div>
               )}
 
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">المبلغ المحصل (ج.م) *</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  placeholder="المبلغ المسدد"
+                  value={payAmount ? payAmount : ''}
+                  onChange={e => setPayAmount(Number(e.target.value))}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-emerald-600 focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">المبلغ (EGP) *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    placeholder="أدخل المبلغ"
-                    value={payAmount ? payAmount : ''}
-                    onChange={e => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      setPayAmount(val === '' ? 0 : Number(val));
-                    }}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-black text-emerald-600 focus:ring-2 focus:ring-emerald-500 focus:bg-white"
-                  />
-                  <p className="text-[10px] text-slate-400 mt-1 font-semibold">المتبقي: {formatCurrency(gs.remaining_balance || 0)}</p>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">تاريخ الدفع</label>
+                  <label className="block font-bold text-slate-700 mb-1">تاريخ الدفعة *</label>
                   <input
                     type="date"
+                    required
                     value={payDate}
                     onChange={e => setPayDate(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                   />
                 </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">طريقة السداد</label>
+                  <select
+                    value={payMethod}
+                    onChange={e => setPayMethod(e.target.value as PaymentMethod)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  >
+                    <option value="Vodafone Cash">فودافون كاش (Vodafone Cash)</option>
+                    <option value="Cash">كاش نقدي (Cash)</option>
+                    <option value="InstaPay">إنستاباي (InstaPay)</option>
+                    <option value="Bank Transfer">تحويل بنكي</option>
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">طريقة الدفع</label>
-                <select
-                  value={payMethod}
-                  onChange={e => setPayMethod(e.target.value as PaymentMethod)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                >
-                  <option value="Vodafone Cash">Vodafone Cash</option>
-                  <option value="Cash">نقداً بالأكاديمية (Cash)</option>
-                  <option value="InstaPay">InstaPay</option>
-                  <option value="Bank Transfer">تحويل بنكي</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1.5">جهة استلام النقدية (Destination) *</label>
+                <label className="block font-bold text-slate-700 mb-1">حساب / محفظة الاستلام</label>
                 <select
                   value={payAccountId}
                   onChange={e => setPayAccountId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
                 >
-                  <optgroup label="حسابات الأكاديمية (تسمع في مقبوضات وخزينة الأكاديمية)">
-                    <option value="acc-center-cash">خزينة الأكاديمية (نقداً - Desk Cash)</option>
+                  <optgroup label="حسابات الأكاديمية (الخزينة)">
+                    <option value="acc-center-cash">خزينة الأكاديمية (نقدي مكتب السنتر)</option>
+                    <option value="acc-center-wallet">محفظة الأكاديمية (فودافون كاش الأكاديمية)</option>
                     <option value="acc-center-instapay">إنستاباي الأكاديمية (Academy InstaPay)</option>
-                    <option value="acc-center-wallet">محفظة فودافون كاش للأكاديمية (Academy Wallet)</option>
                   </optgroup>
-                  <optgroup label="حسابات المديرة (تسمع في مستلم المديرة المباشر)">
-                    <option value="acc-mgr-wallet">محفظة فودافون كاش للمديرة (Manager Wallet - 01066383920)</option>
-                    <option value="acc-mgr-instapay">إنستاباي المديرة (Manager InstaPay - 01066383920)</option>
+                  <optgroup label="حسابات المديرة المباشرة">
+                    <option value="acc-mgr-wallet">محفظة المديرة (فودافون كاش - 01066383920)</option>
+                    <option value="acc-mgr-instapay">إنستاباي المديرة (01066383920@instapay)</option>
                     <option value="acc-mgr-cash">استلام نقدي مباشر للمديرة</option>
                   </optgroup>
                   <optgroup label="أخرى">
@@ -718,23 +669,23 @@ export default function StudentProfilePage() {
                   <div className="mt-2">
                     <input
                       type="text"
-                      placeholder="رقم المحفظة (مثال: 01011112222)"
+                      placeholder="رقم المحفظة أو الحساب..."
                       value={payCustomWallet}
                       onChange={e => setPayCustomWallet(e.target.value)}
-                      className="w-full p-2.5 bg-slate-50 border border-blue-300 rounded-xl text-xs font-bold text-blue-700"
+                      className="w-full p-2 bg-slate-50 border border-purple-300 rounded-xl text-xs font-bold text-purple-700"
                     />
                   </div>
                 )}
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">ملاحظات إضافية</label>
+                <label className="block font-bold text-slate-700 mb-1">ملاحظات وبيان</label>
                 <input
                   type="text"
-                  placeholder="ملاحظات اختيارية..."
+                  placeholder="مثال: دفعة ثانية من مصاريف الكورس"
                   value={payNotes}
                   onChange={e => setPayNotes(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
                 />
               </div>
 
@@ -750,7 +701,7 @@ export default function StudentProfilePage() {
                   type="submit"
                   className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md shadow-emerald-600/25 active:scale-98"
                 >
-                  تأكيد تسجيل الدفعة
+                  تسجيل الدفعة
                 </button>
               </div>
             </form>
@@ -765,7 +716,7 @@ export default function StudentProfilePage() {
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
                 <Edit2 className="w-4 h-4 text-purple-600" />
-                <span>تعديل تفاصيل الدفعة #{editingPayment.id.slice(-6)}</span>
+                <span>تعديل بيانات الدفعة المالية #{editingPayment.id.slice(-6)}</span>
               </h3>
               <button onClick={() => setEditingPayment(null)} className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100">
                 <X className="w-5 h-5" />
@@ -779,77 +730,59 @@ export default function StudentProfilePage() {
                 </div>
               )}
 
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">المبلغ المحصل (ج.م) *</label>
+                <input
+                  type="number"
+                  required
+                  value={editPayAmount ? editPayAmount : ''}
+                  onChange={e => setEditPayAmount(Number(e.target.value))}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-purple-600"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">المبلغ (EGP) *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    placeholder="أدخل المبلغ"
-                    value={editPayAmount ? editPayAmount : ''}
-                    onChange={e => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      setEditPayAmount(val === '' ? 0 : Number(val));
-                    }}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-black text-emerald-600 focus:ring-2 focus:ring-purple-500 focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">تاريخ الدفعة</label>
+                  <label className="block font-bold text-slate-700 mb-1">تاريخ الدفعة *</label>
                   <input
                     type="date"
+                    required
                     value={editPayDate}
                     onChange={e => setEditPayDate(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">طريقة الدفع</label>
+                  <label className="block font-bold text-slate-700 mb-1">طريقة السداد</label>
                   <select
                     value={editPayMethod}
                     onChange={e => setEditPayMethod(e.target.value as PaymentMethod)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                   >
-                    <option value="Vodafone Cash">Vodafone Cash</option>
-                    <option value="Cash">نقداً بالأكاديمية (Cash)</option>
-                    <option value="InstaPay">InstaPay</option>
+                    <option value="Vodafone Cash">فودافون كاش</option>
+                    <option value="Cash">كاش نقدي</option>
+                    <option value="InstaPay">إنستاباي</option>
                     <option value="Bank Transfer">تحويل بنكي</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">حالة المعاملة</label>
-                  <select
-                    value={editPayStatus}
-                    onChange={e => setEditPayStatus(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
-                  >
-                    <option value="valid">صحيحة ومعتمدة</option>
-                    <option value="reversed">ملغاة ومصححة</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5">جهة استلام النقدية (Destination) *</label>
+                <label className="block font-bold text-slate-700 mb-1">حساب / محفظة الاستلام</label>
                 <select
                   value={editAccountId}
                   onChange={e => setEditAccountId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-purple-500"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                 >
-                  <optgroup label="حسابات الأكاديمية (تسمع في مقبوضات وخزينة الأكاديمية)">
-                    <option value="acc-center-cash">خزينة الأكاديمية (نقداً - Desk Cash)</option>
+                  <optgroup label="حسابات الأكاديمية (الخزينة)">
+                    <option value="acc-center-cash">خزينة الأكاديمية (نقدي مكتب السنتر)</option>
+                    <option value="acc-center-wallet">محفظة الأكاديمية (فودافون كاش - الأكاديمية)</option>
                     <option value="acc-center-instapay">إنستاباي الأكاديمية (Academy InstaPay)</option>
-                    <option value="acc-center-wallet">محفظة فودافون كاش للأكاديمية (Academy Wallet)</option>
                   </optgroup>
-                  <optgroup label="حسابات المديرة (تسمع في مستلم المديرة المباشر)">
-                    <option value="acc-mgr-wallet">محفظة فودافون كاش للمديرة (Manager Wallet - 01066383920)</option>
-                    <option value="acc-mgr-instapay">إنستاباي المديرة (Manager InstaPay - 01066383920)</option>
+                  <optgroup label="حسابات المديرة المباشرة">
+                    <option value="acc-mgr-wallet">محفظة المديرة (فودافون كاش - 01066383920)</option>
+                    <option value="acc-mgr-instapay">إنستاباي المديرة (01066383920@instapay)</option>
                     <option value="acc-mgr-cash">استلام نقدي مباشر للمديرة</option>
                   </optgroup>
                   <optgroup label="أخرى">
@@ -861,7 +794,7 @@ export default function StudentProfilePage() {
                   <div className="mt-2">
                     <input
                       type="text"
-                      placeholder="رقم المحفظة (مثال: 01011112222)"
+                      placeholder="رقم المحفظة..."
                       value={editCustomWallet}
                       onChange={e => setEditCustomWallet(e.target.value)}
                       className="w-full p-2.5 bg-slate-50 border border-purple-300 rounded-xl text-xs font-bold text-purple-700"
@@ -890,81 +823,18 @@ export default function StudentProfilePage() {
         </div>
       )}
 
-      {/* TRANSFER STUDENT MODAL */}
-      {isTransferModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 my-auto sm:my-8 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-              <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-                <ArrowRightLeft className="w-5 h-5 text-amber-500" />
-                <span>نقل الطالب إلى مجموعة أخرى</span>
-              </h3>
-              <button onClick={() => setIsTransferModalOpen(false)} className="p-1.5 rounded-full text-slate-400 hover:bg-slate-100">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleTransfer} className="mt-4 space-y-4 text-xs">
-              {transferError && (
-                <div className="p-3 bg-rose-50 text-rose-700 rounded-xl font-bold border border-rose-200">
-                  {transferError}
-                </div>
-              )}
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">اختر المجموعة الدراسية الجديدة *</label>
-                {groups.filter(g => g.id !== gs.group_id).length === 0 ? (
-                  <div className="p-3 bg-amber-50 text-amber-800 rounded-xl font-bold border border-amber-200 text-xs">
-                    لا توجد أي مجموعات دراسية أخرى نشطة متاحة للنقل إليها حالياً.
-                  </div>
-                ) : (
-                  <select
-                    value={targetGroupId}
-                    onChange={e => setTargetGroupId(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-amber-500"
-                  >
-                    {groups
-                      .filter(g => g.id !== gs.group_id)
-                      .map(g => (
-                        <option key={g.id} value={g.id}>
-                          مجموعة #{g.group_number} ({g.course_name} - {g.trainer_name})
-                        </option>
-                      ))}
-                  </select>
-                )}
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">سبب التحويل / النقل *</label>
-                <textarea
-                  rows={3}
-                  value={transferReason}
-                  onChange={e => setTransferReason(e.target.value)}
-                  placeholder="اكتب سبب نقل الطالب للمجموعة الجديدة..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-amber-500"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsTransferModalOpen(false)}
-                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold text-xs"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={groups.filter(g => g.id !== gs.group_id).length === 0}
-                  className="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs shadow-md shadow-amber-600/25 active:scale-98"
-                >
-                  تأكيد النقل للمجموعة
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* TRANSFER / PROMOTION MODAL */}
+      <TransferStudentModal
+        isOpen={isTransferModalOpen}
+        onClose={() => setIsTransferModalOpen(false)}
+        enrollment={gs}
+        onSuccess={(newEnrollment) => {
+          loadData();
+          if (newEnrollment && newEnrollment.id) {
+            router.push(`/students/${newEnrollment.id}`);
+          }
+        }}
+      />
 
       {/* RECEIPT MODAL */}
       {receiptModalOpen && activePaymentForReceipt && (

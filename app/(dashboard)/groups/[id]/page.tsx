@@ -21,6 +21,7 @@ import { exportGroupStudentsToCSV } from '@/lib/export-utils';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ReceiptModal } from '@/components/ReceiptModal';
 import { EditGroupModal } from '@/components/EditGroupModal';
+import { TransferStudentModal } from '@/components/TransferStudentModal';
 import { useLanguage } from '@/lib/language-context';
 import {
   Calendar,
@@ -42,6 +43,8 @@ import {
   Phone,
   MessageCircle,
   Eye,
+  GraduationCap,
+  Sparkles,
 } from 'lucide-react';
 
 export default function GroupDetailsPage() {
@@ -55,11 +58,15 @@ export default function GroupDetailsPage() {
   const [group, setGroup] = useState<Group | null>(null);
   const [sessions, setSessions] = useState<GroupSession[]>([]);
   const [students, setStudents] = useState<GroupStudent[]>([]);
+  const [studentTabFilter, setStudentTabFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [newSessionDate, setNewSessionDate] = useState<string>('');
 
   // Edit Group Modal State
   const [isEditGroupModalOpen, setIsEditGroupModalOpen] = useState(false);
+
+  // Transfer / Promotion Modal State
+  const [transferModalStudent, setTransferModalStudent] = useState<GroupStudent | null>(null);
 
   // Receipt Modal State
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
@@ -88,6 +95,9 @@ export default function GroupDetailsPage() {
 
   useEffect(() => {
     loadData();
+    const handleSync = () => loadData();
+    window.addEventListener('center_sys_sync', handleSync);
+    return () => window.removeEventListener('center_sys_sync', handleSync);
   }, [groupId]);
 
   const handleDeleteThisGroup = () => {
@@ -156,7 +166,6 @@ export default function GroupDetailsPage() {
     }
   };
 
-  // Handle Receipt Upload/View Button Click
   const handleOpenReceipt = (gs: GroupStudent) => {
     let firstPay = gs.payments?.[0];
     if (!firstPay) {
@@ -175,7 +184,6 @@ export default function GroupDetailsPage() {
     setReceiptModalOpen(true);
   };
 
-  // Open Edit Row Modal
   const handleOpenRowEdit = (gs: GroupStudent) => {
     setEditingRowStudent(gs);
     setEditFullName(gs.student?.full_name || '');
@@ -247,13 +255,26 @@ export default function GroupDetailsPage() {
     }
   };
 
-  // Helper for WhatsApp Link
   const getWhatsAppLink = (phone: string, studentName: string) => {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const formatted = cleanPhone.startsWith('0') ? `2${cleanPhone}` : cleanPhone;
     const msg = encodeURIComponent(`أهلاً بك يا ${studentName}، نرحب بك في أكاديمية SHLA - مجموعة #${group?.group_number}`);
     return `https://wa.me/${formatted}?text=${msg}`;
   };
+
+  // Filtered Students according to tab
+  const activeCount = useMemo(() => students.filter(s => s.status === 'active').length, [students]);
+  const completedCount = useMemo(() => students.filter(s => s.status === 'completed').length, [students]);
+
+  const displayedStudents = useMemo(() => {
+    if (studentTabFilter === 'active') {
+      return students.filter(s => s.status === 'active');
+    }
+    if (studentTabFilter === 'completed') {
+      return students.filter(s => s.status === 'completed');
+    }
+    return students;
+  }, [students, studentTabFilter]);
 
   if (!group) {
     return (
@@ -350,8 +371,11 @@ export default function GroupDetailsPage() {
                 {formatCurrency(group.course_price)}
               </p>
             </div>
-            <div className="mt-1 md:mt-2 text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-xl">
-              {students.length} {t('طلاب مسجلين', 'enrolled')}
+            <div className="mt-1 md:mt-2 text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl flex items-center gap-2">
+              <span>{activeCount} {t('نشط', 'active')}</span>
+              {completedCount > 0 && (
+                <span className="text-emerald-700 font-black">• {completedCount} خريج/ناجح 🎓</span>
+              )}
             </div>
           </div>
         </div>
@@ -379,7 +403,7 @@ export default function GroupDetailsPage() {
           </button>
         </div>
 
-        {/* Sessions Cards Grid (Responsive 2 cols on mobile, up to 4 on desktop) */}
+        {/* Sessions Cards Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
           {sessions.map(ses => (
             <div
@@ -466,7 +490,7 @@ export default function GroupDetailsPage() {
         </div>
       </div>
 
-      {/* ENROLLED STUDENTS SECTION (DUAL-VIEW: DESKTOP TABLE + MOBILE CARDS) */}
+      {/* ENROLLED STUDENTS SECTION */}
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -475,29 +499,72 @@ export default function GroupDetailsPage() {
               <span>{t('طلاب المجموعة المسجلين', 'Enrolled Students')} ({students.length})</span>
             </h2>
             <p className="text-xs text-slate-400 font-medium mt-0.5">
-              تعديل أسماء الطلاب، الهواتف، المبالغ المسددة، الإيصالات والمحافظ
+              إدارة الطلاب، سداد المبالغ، وتوثيق النجاح والترقية للمستوى التالي مع بقاء السجلات
             </p>
           </div>
 
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => exportGroupStudentsToCSV(group, displayedStudents)}
+              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>{t('تصدير كشف الطلاب', 'Export CSV')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Student Status Tabs */}
+        <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-slate-100 flex items-center gap-2 overflow-x-auto text-xs font-bold">
           <button
-            onClick={() => exportGroupStudentsToCSV(group, students)}
-            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition-colors"
+            onClick={() => setStudentTabFilter('all')}
+            className={`px-3 py-1.5 rounded-xl transition-all ${
+              studentTabFilter === 'all'
+                ? 'bg-slate-900 text-white font-black shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>{t('تصدير كشف الطلاب', 'Export CSV')}</span>
+            جميع الطلاب ({students.length})
+          </button>
+
+          <button
+            onClick={() => setStudentTabFilter('active')}
+            className={`px-3 py-1.5 rounded-xl transition-all ${
+              studentTabFilter === 'active'
+                ? 'bg-blue-600 text-white font-black shadow-xs'
+                : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/60'
+            }`}
+          >
+            الطلاب الحاليين النشطين ({activeCount})
+          </button>
+
+          <button
+            onClick={() => setStudentTabFilter('completed')}
+            className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1 ${
+              studentTabFilter === 'completed'
+                ? 'bg-emerald-600 text-white font-black shadow-xs'
+                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200/60'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>الناجحين بالمستوى ({completedCount})</span>
           </button>
         </div>
 
-        {students.length === 0 ? (
+        {displayedStudents.length === 0 ? (
           <div className="p-8 sm:p-12 text-center text-slate-400 text-xs font-semibold">
-            {t('لا يوجد طلاب مسجلين في هذه المجموعة حتى الآن', 'No students enrolled in this group yet')}
+            {studentTabFilter === 'completed'
+              ? 'لم يقم أي طالب بإنهاء المستوى في هذه المجموعة بعد.'
+              : t('لا يوجد طلاب مسجلين في هذه المجموعة حتى الآن', 'No students enrolled in this group yet')}
           </div>
         ) : (
           <>
             {/* MOBILE INTERACTIVE CARDS VIEW (md:hidden) */}
             <div className="block md:hidden divide-y divide-slate-100">
-              {students.map((gs, idx) => {
+              {displayedStudents.map((gs, idx) => {
                 const receiptUrl = gs.payments?.[0]?.receipt_url;
+                const isCompleted = gs.status === 'completed';
+                const isTransferred = gs.status === 'transferred';
 
                 return (
                   <div key={gs.id} className="p-4 space-y-3 hover:bg-slate-50/60 transition-colors">
@@ -520,7 +587,7 @@ export default function GroupDetailsPage() {
                           </a>
                           {gs.student?.phone && (
                             <a
-                              href={getWhatsAppLink(gs.student.phone, gs.student.full_name)}
+                              href={getWhatsAppLink(gs.student.phone, gs.student?.full_name || 'طالب')}
                               target="_blank"
                               rel="noreferrer"
                               className="text-emerald-600 p-1 hover:bg-emerald-50 rounded-lg"
@@ -531,13 +598,20 @@ export default function GroupDetailsPage() {
                           )}
                         </div>
                       </div>
-                      <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+
+                      {isCompleted ? (
+                        <StatusBadge status="completed" type="enrollment" />
+                      ) : isTransferred ? (
+                        <StatusBadge status="transferred" type="enrollment" />
+                      ) : (
+                        <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+                      )}
                     </div>
 
                     {/* Financial Summary Pill */}
                     <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
                       <div>
-                        <span className="text-slate-400 text-[10px] font-bold block">المبلغ المدفوع</span>
+                        <span className="text-slate-400 text-[10px] font-bold block">المبلغ المسدد هنا</span>
                         <span className="font-black text-emerald-600">{formatCurrency(gs.total_paid || 0)}</span>
                       </div>
                       <div>
@@ -553,10 +627,19 @@ export default function GroupDetailsPage() {
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        onClick={() => setTransferModalStudent(gs)}
+                        className="py-2 px-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 transition-all"
+                        title="نقل لمجموعة أخرى أو نجاح وترقية للمستوى التالي"
+                      >
+                        <GraduationCap className="w-3.5 h-3.5 text-amber-600" />
+                        <span>نقل / ترقية</span>
+                      </button>
+
                       <button
                         onClick={() => handleOpenReceipt(gs)}
-                        className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 border transition-all ${
+                        className={`py-2 px-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 border transition-all ${
                           receiptUrl
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -598,7 +681,7 @@ export default function GroupDetailsPage() {
               })}
             </div>
 
-            {/* DESKTOP TABLE VIEW (hidden on mobile, md:block) */}
+            {/* DESKTOP TABLE VIEW */}
             <div className="hidden md:block overflow-x-auto max-h-[650px] overflow-y-auto">
               <table className="w-full text-right text-xs">
                 <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-md text-slate-500 font-bold border-b border-slate-200/80 z-10 shadow-2xs">
@@ -617,11 +700,15 @@ export default function GroupDetailsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {students.map((gs, idx) => {
+                  {displayedStudents.map((gs, idx) => {
                     const receiptUrl = gs.payments?.[0]?.receipt_url;
+                    const isCompleted = gs.status === 'completed';
+                    const isTransferred = gs.status === 'transferred';
                     const isPaid = (gs.remaining_balance || 0) === 0;
                     const isPartial = (gs.total_paid || 0) > 0 && !isPaid;
-                    const stripeClass = isPaid
+                    const stripeClass = isCompleted
+                      ? 'border-r-4 border-r-teal-500 bg-teal-50/20'
+                      : isPaid
                       ? 'border-r-4 border-r-emerald-500'
                       : isPartial
                       ? 'border-r-4 border-r-amber-500'
@@ -630,7 +717,14 @@ export default function GroupDetailsPage() {
                     return (
                       <tr key={gs.id} className={`hover:bg-slate-50/90 transition-colors even:bg-slate-50/40 ${stripeClass}`}>
                         <td className="p-4 font-bold text-slate-400">{idx + 1}</td>
-                        <td className="p-4 font-extrabold text-slate-900">{gs.student?.full_name}</td>
+                        <td className="p-4">
+                          <div className="font-extrabold text-slate-900">{gs.student?.full_name}</div>
+                          {isCompleted && (
+                            <span className="text-[10px] text-teal-700 font-bold block mt-0.5">
+                              أتم هذا المستوى بنجاح 🎓
+                            </span>
+                          )}
+                        </td>
                         <td className="p-4 font-semibold text-slate-600" dir="ltr">{gs.student?.phone}</td>
                         <td className="p-4 text-slate-500">{formatDate(gs.booking_date)}</td>
                         <td className="p-4 font-bold text-slate-800">{gs.booking_method}</td>
@@ -662,10 +756,26 @@ export default function GroupDetailsPage() {
                         <td className="p-4 font-black text-emerald-600">{formatCurrency(gs.total_paid || 0)}</td>
                         <td className="p-4 font-black text-rose-600">{formatCurrency(gs.remaining_balance || 0)}</td>
                         <td className="p-4">
-                          <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+                          {isCompleted ? (
+                            <StatusBadge status="completed" type="enrollment" />
+                          ) : isTransferred ? (
+                            <StatusBadge status="transferred" type="enrollment" />
+                          ) : (
+                            <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
+                          )}
                         </td>
                         <td className="p-4 text-left">
                           <div className="flex items-center gap-1.5 justify-end">
+                            {/* Transfer / Promotion Button */}
+                            <button
+                              onClick={() => setTransferModalStudent(gs)}
+                              className="px-2.5 py-1.5 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold rounded-xl transition-colors border border-amber-200 flex items-center gap-1"
+                              title="نقل لمجموعة أخرى أو نجاح وترقية للمستوى التالي"
+                            >
+                              <GraduationCap className="w-3.5 h-3.5 text-amber-600" />
+                              <span>نقل / ترقية</span>
+                            </button>
+
                             <button
                               onClick={() => handleOpenRowEdit(gs)}
                               className="px-2.5 py-1.5 bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold rounded-xl transition-colors border border-purple-200 flex items-center gap-1"
@@ -695,7 +805,7 @@ export default function GroupDetailsPage() {
         )}
       </div>
 
-      {/* EDIT ROW MODAL (RESPONSIVE) */}
+      {/* EDIT ROW MODAL */}
       {editingRowStudent && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 my-8 animate-in zoom-in-95 duration-200">
@@ -747,50 +857,66 @@ export default function GroupDetailsPage() {
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">سعر الكورس للمجموعة</label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={editCoursePrice ? editCoursePrice : ''}
-                    onChange={e => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      setEditCoursePrice(val === '' ? 0 : Number(val));
-                    }}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-purple-500 focus:bg-white"
+                    type="number"
+                    value={editCoursePrice}
+                    onChange={e => setEditCoursePrice(Number(e.target.value))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">المبلغ المسدد (EGP)</label>
+                  <label className="block font-bold text-slate-700 mb-1">المبلغ المسدد حتى الآن</label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={editPaidAmount ? editPaidAmount : ''}
-                    onChange={e => {
-                      const val = e.target.value.replace(/[^0-9]/g, '');
-                      setEditPaidAmount(val === '' ? 0 : Number(val));
-                    }}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-black text-emerald-600 text-sm focus:ring-2 focus:ring-purple-500 focus:bg-white"
+                    type="number"
+                    value={editPaidAmount}
+                    onChange={e => setEditPaidAmount(Number(e.target.value))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-emerald-600"
                   />
                 </div>
               </div>
 
-              {/* Destination Account Selection */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">تاريخ الحجز</label>
+                  <input
+                    type="date"
+                    value={editBookingDate}
+                    onChange={e => setEditBookingDate(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">طريقة الحجز</label>
+                  <select
+                    value={editBookingMethod}
+                    onChange={e => setEditBookingMethod(e.target.value as BookingMethod)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                  >
+                    <option value="Center">Center (مكتب السنتر)</option>
+                    <option value="V.cash">V.cash (فودافون كاش)</option>
+                    <option value="InstaPay">InstaPay (إنستاباي)</option>
+                    <option value="Bank Transfer">تحويل بنكي</option>
+                    <option value="Other">أخرى</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5">جهة استلام النقدية (Destination) *</label>
+                <label className="block font-bold text-slate-700 mb-1">جهة / محفظة الاستلام</label>
                 <select
                   value={accountTypeOption}
                   onChange={e => setAccountTypeOption(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-purple-500"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-purple-700"
                 >
-                  <optgroup label="حسابات الأكاديمية (تسمع في مقبوضات وخزينة الأكاديمية)">
-                    <option value="acc-center-cash">خزينة الأكاديمية (نقداً - Desk Cash)</option>
+                  <optgroup label="حسابات الأكاديمية (الخزينة)">
+                    <option value="acc-center-cash">خزينة الأكاديمية (نقدي مكتب السنتر)</option>
+                    <option value="acc-center-wallet">محفظة الأكاديمية (فودافون كاش - الأكاديمية)</option>
                     <option value="acc-center-instapay">إنستاباي الأكاديمية (Academy InstaPay)</option>
-                    <option value="acc-center-wallet">محفظة فودافون كاش للأكاديمية (Academy Wallet)</option>
                   </optgroup>
-                  <optgroup label="حسابات المديرة (تسمع في مستلم المديرة المباشر)">
-                    <option value="acc-mgr-wallet">محفظة فودافون كاش للمديرة (Manager Wallet - 01066383920)</option>
-                    <option value="acc-mgr-instapay">إنستاباي المديرة (Manager InstaPay - 01066383920)</option>
+                  <optgroup label="حسابات المديرة المباشرة">
+                    <option value="acc-mgr-wallet">محفظة المديرة (فودافون كاش - 01066383920)</option>
+                    <option value="acc-mgr-instapay">إنستاباي المديرة (01066383920@instapay)</option>
                     <option value="acc-mgr-cash">استلام نقدي مباشر للمديرة</option>
                   </optgroup>
                   <optgroup label="أخرى">
@@ -855,6 +981,16 @@ export default function GroupDetailsPage() {
         onSuccess={() => {
           loadData();
           alert('تم حفظ وتحديث بيانات المجموعة بنجاح!');
+        }}
+      />
+
+      {/* TRANSFER / PROMOTION MODAL */}
+      <TransferStudentModal
+        isOpen={Boolean(transferModalStudent)}
+        onClose={() => setTransferModalStudent(null)}
+        enrollment={transferModalStudent}
+        onSuccess={() => {
+          loadData();
         }}
       />
     </div>
