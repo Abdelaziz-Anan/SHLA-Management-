@@ -167,13 +167,28 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
 
   // Outstanding dues (course only — material price MUST NOT count toward income/debt)
   const groupMap = new Map(groups.map(g => [g.id, g]));
+  const periodGroups = periodPrefix
+    ? groups.filter(g => {
+        const { yearMonth, year } = extractYearMonth(g.start_date);
+        return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+      })
+    : groups;
+  const periodGroupStudents = periodPrefix
+    ? groupStudents.filter(gs => {
+        const g = groupMap.get(gs.group_id);
+        const targetDate = g?.start_date || gs.booking_date;
+        const { yearMonth, year } = extractYearMonth(targetDate);
+        return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+      })
+    : groupStudents;
+
   let totalOutstanding = 0;
   let courseOutstanding = 0;
   let materialOutstanding = 0;
   let courseUnpaidCount = 0;
   let materialUnpaidCount = 0;
-  for (let i = 0; i < groupStudents.length; i++) {
-    const gs = groupStudents[i];
+  for (let i = 0; i < periodGroupStudents.length; i++) {
+    const gs = periodGroupStudents[i];
     const group = groupMap.get(gs.group_id);
     const matPrice = gs.material_price ?? group?.material_price ?? 0;
     const cPaid = coursePaidMap.get(gs.id) || 0;
@@ -187,8 +202,8 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     totalOutstanding += cRem;
   }
 
-  // Active enrolled students count
-  const activeEnrolledStudentIds = new Set(groupStudents.filter(gs => gs.status === 'active').map(gs => gs.student_id));
+  // Active enrolled students count in this period
+  const activeEnrolledStudentIds = new Set(periodGroupStudents.filter(gs => gs.status === 'active').map(gs => gs.student_id));
   const activeStudentCount = activeEnrolledStudentIds.size;
 
   const coursePaymentCount = payments.filter(p => p.payment_type !== 'material').length;
@@ -208,7 +223,7 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     material_unpaid_count: materialUnpaidCount,
     payment_count: coursePaymentCount,
     student_count: activeStudentCount,
-    group_count: groups.length,
+    group_count: periodGroups.length,
   };
 }
 

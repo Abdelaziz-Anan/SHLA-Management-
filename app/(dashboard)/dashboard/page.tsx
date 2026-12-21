@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
-import { getFinanceSummary, ARABIC_MONTHS } from '@/services/finance-service';
+import { getFinanceSummary, getAvailableFinancialYears, extractYearMonth, ARABIC_MONTHS } from '@/services/finance-service';
 import { getGroups } from '@/services/group-service';
 import { getGroupStudentsWithDetails } from '@/services/student-service';
 import { store } from '@/lib/store';
@@ -21,18 +21,24 @@ import {
   ArrowUpRight,
   TrendingUp,
   Sparkles,
+  Calendar,
 } from 'lucide-react';
 
 export default function DashboardPage() {
   const { t } = useLanguage();
   const now = new Date();
-  const currentYear = now.getFullYear().toString();
-  const currentMonthNum = String(now.getMonth() + 1).padStart(2, '0');
-  const currentMonthKey = `${currentYear}-${currentMonthNum}`;
-  const currentMonthObj = ARABIC_MONTHS.find(m => m.num === currentMonthNum) || ARABIC_MONTHS[0];
+  const defaultYear = now.getFullYear().toString();
+  const defaultMonth = String(now.getMonth() + 1).padStart(2, '0');
 
-  const [summary, setSummary] = useState(getFinanceSummary());
-  const [monthlySummary, setMonthlySummary] = useState(getFinanceSummary(currentMonthKey));
+  const [periodMode, setPeriodMode] = useState<'month' | 'all'>('month');
+  const [availableYears, setAvailableYears] = useState<string[]>([defaultYear]);
+  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
+
+  const periodPrefix = periodMode === 'month' ? `${selectedYear}-${selectedMonth}` : '';
+  const selectedMonthObj = ARABIC_MONTHS.find(m => m.num === selectedMonth) || ARABIC_MONTHS[0];
+
+  const [summary, setSummary] = useState(getFinanceSummary(`${defaultYear}-${defaultMonth}`));
   const [groups, setGroups] = useState(getGroups());
   const [payments, setPayments] = useState<any[]>([]);
   const [coverUrl, setCoverUrl] = useState<string>('/cover.jpeg');
@@ -40,10 +46,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const loadDashboardData = () => {
-      const today = new Date();
-      const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-      setSummary(getFinanceSummary());
-      setMonthlySummary(getFinanceSummary(ym));
+      const years = getAvailableFinancialYears();
+      setAvailableYears(years);
+      setSummary(getFinanceSummary(periodPrefix));
       setGroups(getGroups());
       const center = store.getCenter();
       setCoverUrl(center.cover_url || '/cover.jpeg');
@@ -54,18 +59,36 @@ export default function DashboardPage() {
     loadDashboardData();
     window.addEventListener('center_sys_sync', loadDashboardData);
     return () => window.removeEventListener('center_sys_sync', loadDashboardData);
-  }, []);
+  }, [periodPrefix]);
 
-  // Memoize recent enriched payments to optimize performance
+  const handleAddYear = () => {
+    const input = prompt('أدخل السنة الجديدة (4 أرقام، مثال: 2028):');
+    if (!input) return;
+    const clean = input.trim().replace(/[^0-9]/g, '');
+    if (!/^\d{4}$/.test(clean)) {
+      alert('يرجى إدخال سنة صحيحة مكونة من 4 أرقام (مثال: 2028)');
+      return;
+    }
+    store.addCustomYear(clean);
+    setAvailableYears(getAvailableFinancialYears());
+    setSelectedYear(clean);
+    setPeriodMode('month');
+  };
+
+  // Memoize recent enriched payments filtered to selected period
   const recentPayments = useMemo(() => {
-    const validPayments = payments.filter(p => p.status === 'valid').slice(0, 6);
+    let validPayments = payments.filter(p => p.status === 'valid' && p.payment_type !== 'material');
+    if (periodPrefix) {
+      validPayments = validPayments.filter(p => extractYearMonth(p.payment_date).yearMonth.startsWith(periodPrefix));
+    }
+    validPayments = validPayments.slice(0, 6);
     const groupStudents = getGroupStudentsWithDetails();
 
     return validPayments.map(p => {
       const gs = groupStudents.find(g => g.id === p.group_student_id);
       return { ...p, groupStudent: gs };
     });
-  }, [payments]);
+  }, [payments, periodPrefix]);
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
@@ -183,16 +206,107 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Month & Year Period Selector Bar */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg border border-blue-100">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <span className="text-xs sm:text-sm font-black text-slate-900">
+              {t('عرض بيانات:', 'Showing Data For:')}
+            </span>
+            <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-xl border border-blue-200/70">
+              {periodMode === 'month'
+                ? `${selectedMonthObj.name} ${selectedYear}`
+                : t('كل الفترات (الكل)', 'All Time')}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {availableYears.map(yr => (
+              <button
+                key={yr}
+                type="button"
+                onClick={() => {
+                  setSelectedYear(yr);
+                  setPeriodMode('month');
+                }}
+                className={`px-3 py-1 rounded-xl text-xs font-black transition-all flex-shrink-0 ${
+                  periodMode === 'month' && selectedYear === yr
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleAddYear}
+              className="px-2.5 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 flex items-center gap-1 flex-shrink-0 transition-all"
+              title="إضافة سنة جديدة"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('سنة', 'Year')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriodMode('all')}
+              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex-shrink-0 ${
+                periodMode === 'all'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t('الكل', 'All')}
+            </button>
+          </div>
+        </div>
+
+        {/* All 12 Months Quick Picker */}
+        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+          {ARABIC_MONTHS.map(m => {
+            const isSelected = periodMode === 'month' && selectedMonth === m.num;
+            return (
+              <button
+                key={m.num}
+                type="button"
+                onClick={() => {
+                  setSelectedMonth(m.num);
+                  setPeriodMode('month');
+                }}
+                className={`py-2 px-1 rounded-xl text-[11px] sm:text-xs font-bold transition-all border ${
+                  isSelected
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/25 font-black'
+                    : 'bg-slate-50 text-slate-600 border-slate-200/70 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700'
+                }`}
+              >
+                {t(m.name, m.en.slice(0, 3))}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Primary Metrics Grid (2 columns on mobile, 4 on desktop) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <StatCard
-          title={t(`إجمالي المقبوضات (${currentMonthObj.name})`, `Total Collected (${currentMonthObj.en})`)}
-          value={formatCurrency(monthlySummary.total_collected)}
-          subtitle={t(
-            `${monthlySummary.payment_count} عملية في شهر ${currentMonthObj.name} ${currentYear} (بدون الماتريال)`,
-            `${monthlySummary.payment_count} verified in ${currentMonthObj.en} ${currentYear} (excl. material)`
-          )}
-          badge={t('الشهر الحالي', 'Current Month')}
+          title={
+            periodMode === 'month'
+              ? t(`إجمالي المقبوضات (${selectedMonthObj.name})`, `Total Collected (${selectedMonthObj.en})`)
+              : t('إجمالي المقبوضات (الكل)', 'Total Collected (All)')
+          }
+          value={formatCurrency(summary.total_collected)}
+          subtitle={
+            periodMode === 'month'
+              ? t(
+                  `${summary.payment_count} عملية في ${selectedMonthObj.name} ${selectedYear} (بدون الماتريال)`,
+                  `${summary.payment_count} verified in ${selectedMonthObj.en} ${selectedYear} (excl. material)`
+                )
+              : t(`${summary.payment_count} عملية معتمدة (بدون الماتريال)`, `${summary.payment_count} verified (excl. material)`)
+          }
+          badge={periodMode === 'month' ? `${selectedMonthObj.name} ${selectedYear}` : t('الكل', 'All')}
           icon={Wallet}
           variant="blue"
           className="animate-slide-up stagger-1"
