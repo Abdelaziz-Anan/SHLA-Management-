@@ -40,6 +40,7 @@ export function TransferStudentModal({
   // Promotion initial payment fields
   const [hasInitialPayment, setHasInitialPayment] = useState<boolean>(false);
   const [initialPaymentAmount, setInitialPaymentAmount] = useState<number>(0);
+  const [initialPaymentDate, setInitialPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [initialPaymentMethod, setInitialPaymentMethod] = useState<PaymentMethod>('Vodafone Cash');
   const [receivingAccountId, setReceivingAccountId] = useState<string>('acc-center-wallet');
   const [customWallet, setCustomWallet] = useState<string>('');
@@ -129,6 +130,7 @@ export function TransferStudentModal({
 
           initialPayData = {
             amount: Number(initialPaymentAmount),
+            payment_date: initialPaymentDate || new Date().toISOString().split('T')[0],
             payment_method: initialPaymentMethod,
             receiving_account_id: finalAccId,
             custom_receiving_account: finalCustom,
@@ -341,18 +343,28 @@ export function TransferStudentModal({
                     </div>
 
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">طريقة السداد</label>
-                      <select
-                        value={initialPaymentMethod}
-                        onChange={e => setInitialPaymentMethod(e.target.value as PaymentMethod)}
-                        className="w-full p-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800"
-                      >
-                        <option value="Vodafone Cash">فودافون كاش (Vodafone Cash)</option>
-                        <option value="Cash">كاش نقدي (Cash)</option>
-                        <option value="InstaPay">إنستاباي (InstaPay)</option>
-                        <option value="Bank Transfer">تحويل بنكي</option>
-                      </select>
+                      <label className="block font-bold text-slate-700 mb-1">تاريخ الحجز / الدفع</label>
+                      <input
+                        type="date"
+                        value={initialPaymentDate}
+                        onChange={e => setInitialPaymentDate(e.target.value)}
+                        className="w-full p-2 bg-white border border-slate-200 rounded-xl font-semibold text-slate-800"
+                      />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">طريقة السداد</label>
+                    <select
+                      value={initialPaymentMethod}
+                      onChange={e => setInitialPaymentMethod(e.target.value as PaymentMethod)}
+                      className="w-full p-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-800"
+                    >
+                      <option value="Vodafone Cash">فودافون كاش (Vodafone Cash)</option>
+                      <option value="Cash">كاش نقدي (Cash)</option>
+                      <option value="InstaPay">إنستاباي (InstaPay)</option>
+                      <option value="Bank Transfer">تحويل بنكي</option>
+                    </select>
                   </div>
 
                   <div>

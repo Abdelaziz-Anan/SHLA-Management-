@@ -58,7 +58,7 @@ export default function GroupDetailsPage() {
   const [group, setGroup] = useState<Group | null>(null);
   const [sessions, setSessions] = useState<GroupSession[]>([]);
   const [students, setStudents] = useState<GroupStudent[]>([]);
-  const [studentTabFilter, setStudentTabFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const [studentTabFilter, setStudentTabFilter] = useState<'all' | 'active' | 'completed' | 'transferred'>('all');
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [newSessionDate, setNewSessionDate] = useState<string>('');
 
@@ -268,9 +268,11 @@ export default function GroupDetailsPage() {
     return `https://wa.me/${formatted}?text=${msg}`;
   };
 
-  // Filtered Students according to tab
+  // Filtered Students according to tab (exclude transferred from group member counts & main view)
+  const memberStudents = useMemo(() => students.filter(s => s.status !== 'transferred'), [students]);
   const activeCount = useMemo(() => students.filter(s => s.status === 'active').length, [students]);
   const completedCount = useMemo(() => students.filter(s => s.status === 'completed').length, [students]);
+  const transferredCount = useMemo(() => students.filter(s => s.status === 'transferred').length, [students]);
 
   const displayedStudents = useMemo(() => {
     if (studentTabFilter === 'active') {
@@ -279,8 +281,11 @@ export default function GroupDetailsPage() {
     if (studentTabFilter === 'completed') {
       return students.filter(s => s.status === 'completed');
     }
-    return students;
-  }, [students, studentTabFilter]);
+    if (studentTabFilter === 'transferred') {
+      return students.filter(s => s.status === 'transferred');
+    }
+    return memberStudents;
+  }, [students, memberStudents, studentTabFilter]);
 
   if (!group) {
     return (
@@ -507,7 +512,7 @@ export default function GroupDetailsPage() {
           <div>
             <h2 className="font-black text-sm sm:text-base text-slate-900 flex items-center gap-2">
               <Users2 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
-              <span>{t('طلاب المجموعة المسجلين', 'Enrolled Students')} ({students.length})</span>
+              <span>{t('طلاب المجموعة المسجلين', 'Enrolled Students')} ({memberStudents.length})</span>
             </h2>
             <p className="text-xs text-slate-400 font-medium mt-0.5">
               إدارة الطلاب، سداد المبالغ، وتوثيق النجاح والترقية للمستوى التالي مع بقاء السجلات
@@ -535,7 +540,7 @@ export default function GroupDetailsPage() {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            جميع الطلاب ({students.length})
+            جميع الطلاب ({memberStudents.length})
           </button>
 
           <button
@@ -560,6 +565,19 @@ export default function GroupDetailsPage() {
             <GraduationCap className="w-3.5 h-3.5" />
             <span>الناجحين بالمستوى ({completedCount})</span>
           </button>
+
+          {transferredCount > 0 && (
+            <button
+              onClick={() => setStudentTabFilter('transferred')}
+              className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1 ${
+                studentTabFilter === 'transferred'
+                  ? 'bg-amber-600 text-white font-black shadow-xs'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/60'
+              }`}
+            >
+              <span>منقولين ({transferredCount})</span>
+            </button>
+          )}
         </div>
 
         {displayedStudents.length === 0 ? (
@@ -742,7 +760,9 @@ export default function GroupDetailsPage() {
                           )}
                         </td>
                         <td className="p-4 font-semibold text-slate-600" dir="ltr">{gs.student?.phone}</td>
-                        <td className="p-4 text-slate-500">{formatDate(gs.booking_date)}</td>
+                        <td className="p-4 text-slate-500">
+                          {gs.booking_date ? formatDate(gs.booking_date) : <span className="text-[10px] font-bold text-slate-400">بانتظار الدفع</span>}
+                        </td>
                         <td className="p-4 font-bold text-slate-800">{gs.booking_method}</td>
                         <td className="p-4 font-extrabold text-purple-700" dir="auto">
                           {gs.receiving_account_number || '-'}

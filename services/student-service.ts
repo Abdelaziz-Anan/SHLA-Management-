@@ -487,12 +487,12 @@ export function transferStudentGroup(
   oldEnrollment.notes = (oldEnrollment.notes ? oldEnrollment.notes + ' | ' : '') + `تم النقل إلى مجموعة #${newGroup.group_number}`;
   oldEnrollment.updated_at = new Date().toISOString();
 
-  // Create new active enrollment
+  // Create new active enrollment — preserve old booking_date when migrating payments so past month dates never jump forward
   const newEnrollment: GroupStudent = {
     ...oldEnrollment,
     id: newEnrollmentId,
     group_id: newGroupId,
-    booking_date: new Date().toISOString().split('T')[0],
+    booking_date: migratePayments ? oldEnrollment.booking_date : '',
     course_price: newGroup.course_price,
     total_paid: totalMigratedPaid,
     remaining_balance: remaining,
@@ -534,6 +534,7 @@ export function promoteStudentToNextLevel(data: {
   reason?: string;
   initialPayment?: {
     amount: number;
+    payment_date?: string;
     payment_method: PaymentMethod;
     receiving_account_id: string;
     custom_receiving_account?: string;
@@ -573,15 +574,19 @@ export function promoteStudentToNextLevel(data: {
   groupStudents[index] = oldEnrollment;
 
   // 2. Create new active enrollment in target group (Level 2)
+  // Booking date stays empty until the student pays for the new group (or uses the payment date if paying now).
+  // Old enrollment booking_date is NEVER modified.
   const newEnrollmentId = `gs-${Date.now()}`;
   const initialAmount = data.initialPayment && data.initialPayment.amount > 0 ? Number(data.initialPayment.amount) : 0;
+  const newPaymentDate = data.initialPayment?.payment_date || new Date().toISOString().split('T')[0];
   const newEnrollment: GroupStudent = {
     id: newEnrollmentId,
     group_id: data.newGroupId,
     student_id: oldEnrollment.student_id,
-    booking_date: new Date().toISOString().split('T')[0],
+    booking_date: initialAmount > 0 ? newPaymentDate : '',
     booking_method: oldEnrollment.booking_method,
     course_price: newGroup.course_price,
+    material_price: newGroup.material_price || 0,
     total_paid: initialAmount,
     remaining_balance: Math.max(0, newGroup.course_price - initialAmount),
     status: 'active',
@@ -597,8 +602,9 @@ export function promoteStudentToNextLevel(data: {
       id: `pay-${Date.now()}`,
       group_student_id: newEnrollmentId,
       amount: initialAmount,
-      payment_date: new Date().toISOString().split('T')[0],
+      payment_date: newPaymentDate,
       payment_method: data.initialPayment.payment_method,
+      payment_type: 'course',
       receiving_account_id: data.initialPayment.receiving_account_id,
       custom_receiving_account: data.initialPayment.custom_receiving_account,
       created_by: currentUser?.id,

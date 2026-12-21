@@ -62,6 +62,21 @@ export function recordPayment(data: {
 
   store.savePayments([newPayment, ...payments]);
 
+  // If this is the student's first course payment in a new/promoted group with no booking_date yet, set it to the payment date.
+  // NEVER overwrite an existing booking_date so historical month dates remain frozen.
+  if (paymentType !== 'material') {
+    const groupStudents = store.getGroupStudents();
+    const gsIdx = groupStudents.findIndex(gs => gs.id === data.group_student_id);
+    if (gsIdx !== -1 && (!groupStudents[gsIdx].booking_date || groupStudents[gsIdx].booking_date.trim() === '')) {
+      groupStudents[gsIdx] = {
+        ...groupStudents[gsIdx],
+        booking_date: newPayment.payment_date,
+        updated_at: new Date().toISOString(),
+      };
+      store.saveGroupStudents(groupStudents);
+    }
+  }
+
   store.addAuditLog({
     user_id: currentUser?.id,
     user_name: currentUser?.full_name,
