@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { getGroupStudentsWithDetails, addStudentToGroup, checkPhoneDuplicate, deleteStudentEnrollment } from '@/services/student-service';
 import { getGroups } from '@/services/group-service';
+import { getGroupMonthYear, extractYearMonth, ARABIC_MONTHS } from '@/services/finance-service';
 import { getCurrentUser } from '@/services/auth-service';
 import { store } from '@/lib/store';
 import { GroupStudent, Group, BookingMethod, PaymentMethod, PaymentType } from '@/types';
@@ -33,7 +34,8 @@ export default function StudentsPage() {
   const [students, setStudents] = useState<GroupStudent[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Fully Paid' | 'Partially Paid' | 'Not Paid' | 'Completed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Fully Paid' | 'Partially Paid' | 'Not Paid' | 'Completed' | 'course_unpaid' | 'material_unpaid'>('all');
+  const [periodFilter, setPeriodFilter] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [transferModalStudent, setTransferModalStudent] = useState<GroupStudent | null>(null);
 
@@ -76,6 +78,21 @@ export default function StudentsPage() {
     if (params.get('action') === 'new') {
       setIsModalOpen(true);
     }
+    const urlFilter = params.get('filter');
+    if (
+      urlFilter === 'course_unpaid' ||
+      urlFilter === 'material_unpaid' ||
+      urlFilter === 'Not Paid' ||
+      urlFilter === 'Partially Paid' ||
+      urlFilter === 'Fully Paid' ||
+      urlFilter === 'Completed'
+    ) {
+      setStatusFilter(urlFilter);
+    }
+    const urlPeriod = params.get('period');
+    if (urlPeriod) {
+      setPeriodFilter(urlPeriod);
+    }
 
     return () => window.removeEventListener('center_sys_sync', handleSync);
   }, []);
@@ -97,11 +114,43 @@ export default function StudentsPage() {
     }
   };
 
+  // Scope students by periodFilter first if active (matches dashboard month logic)
+  const periodStudents = useMemo(() => {
+    if (!periodFilter) return students;
+    return students.filter(s => {
+      const ym = s.group ? getGroupMonthYear(s.group) : extractYearMonth(s.booking_date);
+      return ym.yearMonth.startsWith(periodFilter) || ym.year === periodFilter;
+    });
+  }, [students, periodFilter]);
+
+  const courseUnpaidCount = useMemo(
+    () =>
+      periodStudents.filter(
+        s => (s.status === 'active' || s.status === 'completed') && (s.course_remaining ?? s.remaining_balance ?? 0) > 0
+      ).length,
+    [periodStudents]
+  );
+  const materialUnpaidCount = useMemo(
+    () =>
+      periodStudents.filter(
+        s => (s.status === 'active' || s.status === 'completed') && (s.material_remaining ?? 0) > 0
+      ).length,
+    [periodStudents]
+  );
+
   // Optimized memoized filter
   const filteredStudents = useMemo(() => {
-    let list = students;
+    let list = periodStudents;
 
-    if (statusFilter === 'Completed') {
+    if (statusFilter === 'course_unpaid') {
+      list = list.filter(
+        s => (s.status === 'active' || s.status === 'completed') && (s.course_remaining ?? s.remaining_balance ?? 0) > 0
+      );
+    } else if (statusFilter === 'material_unpaid') {
+      list = list.filter(
+        s => (s.status === 'active' || s.status === 'completed') && (s.material_remaining ?? 0) > 0
+      );
+    } else if (statusFilter === 'Completed') {
       list = list.filter(s => s.status === 'completed');
     } else if (statusFilter !== 'all') {
       list = list.filter(s => s.status === 'active' && s.payment_status === statusFilter);
@@ -119,7 +168,7 @@ export default function StudentsPage() {
     }
 
     return list;
-  }, [students, search, statusFilter]);
+  }, [periodStudents, search, statusFilter]);
 
   const handlePhoneChange = (phoneVal: string) => {
     setFormData(prev => ({ ...prev, phone: phoneVal }));
@@ -253,8 +302,49 @@ export default function StudentsPage() {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            الكل ({students.length})
+            الكل ({periodStudents.length})
           </button>
+
+          <button
+            onClick={() => setStatusFilter('course_unpaid')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 ${
+              statusFilter === 'course_unpaid'
+                ? 'bg-rose-600 text-white shadow-sm font-black'
+                : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+            }`}
+          >
+            متبقي عليهم كورس ({courseUnpaidCount})
+          </button>
+
+          <button
+            onClick={() => setStatusFilter('material_unpaid')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 ${
+              statusFilter === 'material_unpaid'
+                ? 'bg-amber-600 text-white shadow-sm font-black'
+                : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+            }`}
+          >
+            متبقي عليهم ماتريال ({materialUnpaidCount})
+          </button>
+
+          {periodFilter && (
+            <button
+              type="button"
+              onClick={() => setPeriodFilter('')}
+              className="px-3 py-1.5 rounded-xl text-xs font-black bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 flex items-center gap-1.5 flex-shrink-0"
+              title="إلغاء فلتر الشهر وعرض كل الشهور"
+            >
+              <span>
+                شهر:{' '}
+                {(() => {
+                  const [y, m] = periodFilter.split('-');
+                  const mo = ARABIC_MONTHS.find(am => am.num === m);
+                  return mo ? `${mo.name} ${y}` : periodFilter;
+                })()}
+              </span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             onClick={() => setStatusFilter('Fully Paid')}

@@ -341,7 +341,10 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-2 divide-x divide-x-reverse divide-slate-100">
-            <Link href="/students" className="group/item min-w-0 pl-1">
+            <Link
+              href={periodPrefix ? `/students?filter=course_unpaid&period=${periodPrefix}` : '/students?filter=course_unpaid'}
+              className="group/item min-w-0 pl-1"
+            >
               <p className="text-[10px] font-bold text-rose-600 truncate">
                 {t('الكورس', 'Course')}
               </p>
@@ -353,7 +356,10 @@ export default function DashboardPage() {
               </p>
             </Link>
 
-            <Link href="/students" className="group/item min-w-0 pr-2">
+            <Link
+              href={periodPrefix ? `/students?filter=material_unpaid&period=${periodPrefix}` : '/students?filter=material_unpaid'}
+              className="group/item min-w-0 pr-2"
+            >
               <p className="text-[10px] font-bold text-amber-600 truncate">
                 {t('الماتريال', 'Material')}
               </p>
