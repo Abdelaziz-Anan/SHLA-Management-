@@ -408,7 +408,10 @@ export default function StudentsPage() {
             const isCompleted = gs.status === 'completed';
             const isPaid = gs.payment_status === 'Fully Paid';
             const isPartial = gs.payment_status === 'Partially Paid';
-            const statusLightBar = isCompleted
+            const isMaterialUnpaidView = statusFilter === 'material_unpaid';
+            const statusLightBar = isMaterialUnpaidView
+              ? 'from-amber-500 via-amber-400 to-transparent'
+              : isCompleted
               ? 'from-teal-500 via-teal-400 to-transparent'
               : isPaid
               ? 'from-emerald-500 via-emerald-400 to-transparent'
@@ -453,7 +456,11 @@ export default function StudentsPage() {
                       </div>
                     </div>
 
-                    {isCompleted ? (
+                    {isMaterialUnpaidView ? (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300 flex-shrink-0">
+                        متبقي ماتريال {formatCurrency(gs.material_remaining || 0)}
+                      </span>
+                    ) : isCompleted ? (
                       <StatusBadge status="completed" type="enrollment" />
                     ) : (
                       <StatusBadge status={gs.payment_status || 'Not Paid'} type="payment" />
@@ -470,14 +477,28 @@ export default function StudentsPage() {
                     </div>
 
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500 font-medium">المسدد:</span>
-                      <span className="font-black text-emerald-600 text-sm">{formatCurrency(gs.total_paid || 0)}</span>
+                      <span className="text-slate-500 font-medium">مسدد كورس:</span>
+                      <span className="font-black text-emerald-600 text-sm">{formatCurrency(gs.course_paid ?? gs.total_paid ?? 0)}</span>
                     </div>
 
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500 font-medium">المتبقي:</span>
-                      <span className="font-black text-rose-600 text-sm">{formatCurrency(gs.remaining_balance || 0)}</span>
+                      <span className="text-slate-500 font-medium">متبقي كورس:</span>
+                      <span className="font-black text-rose-600 text-sm">{formatCurrency(gs.course_remaining ?? gs.remaining_balance ?? 0)}</span>
                     </div>
+
+                    {((gs.material_price || 0) > 0 || (gs.material_remaining || 0) > 0 || (gs.material_paid || 0) > 0) && (
+                      <div className="flex items-center justify-between pt-1 border-t border-dashed border-amber-200/80 bg-amber-50/50 px-2 py-1 rounded-lg">
+                        <span className="text-amber-800 font-bold text-[11px]">الماتريال:</span>
+                        <div className="flex items-center gap-2 text-[11px] font-black">
+                          <span className="text-emerald-700">دفع: {formatCurrency(gs.material_paid || 0)}</span>
+                          {(gs.material_remaining || 0) > 0 ? (
+                            <span className="text-amber-700">متبقي: {formatCurrency(gs.material_remaining || 0)}</span>
+                          ) : (
+                            <span className="text-emerald-600">خالص ✓</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
                       <span>وسيلة: {gs.booking_method}</span>
