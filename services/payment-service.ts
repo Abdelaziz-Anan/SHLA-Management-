@@ -1,4 +1,4 @@
-import { Payment, PaymentMethod } from '@/types';
+import { Payment, PaymentMethod, PaymentType } from '@/types';
 import { store } from '@/lib/store';
 import { getCurrentUser } from './auth-service';
 
@@ -21,6 +21,7 @@ export function recordPayment(data: {
   amount: number;
   payment_date?: string;
   payment_method: PaymentMethod;
+  payment_type?: PaymentType;
   receiving_account_id: string;
   custom_receiving_account?: string;
   receipt_url?: string;
@@ -37,12 +38,16 @@ export function recordPayment(data: {
     throw new Error('المبلغ المدفوع يجب أن يكون أكبر من صفر');
   }
 
+  const paymentType: PaymentType = data.payment_type || 'course';
+  const typeLabel = paymentType === 'material' ? 'ماتريال' : 'كورس';
+
   const newPayment: Payment = {
     id: `pay-${Date.now()}`,
     group_student_id: data.group_student_id,
     amount: Number(data.amount),
     payment_date: data.payment_date || new Date().toISOString().split('T')[0],
     payment_method: data.payment_method,
+    payment_type: paymentType,
     receiving_account_id: data.receiving_account_id,
     receiving_account: account,
     custom_receiving_account: data.custom_receiving_account?.trim(),
@@ -60,7 +65,7 @@ export function recordPayment(data: {
   store.addAuditLog({
     user_id: currentUser?.id,
     user_name: currentUser?.full_name,
-    action: `تسجيل دفعة مالية بقيمة ${newPayment.amount} EGP (${newPayment.payment_method} - ${account.account_name})`,
+    action: `تسجيل دفعة مالية (${typeLabel}) بقيمة ${newPayment.amount} EGP (${newPayment.payment_method} - ${account.account_name})`,
     entity_type: 'Payment',
     entity_id: newPayment.id,
     new_data: newPayment,
@@ -75,6 +80,7 @@ export function updatePaymentDetails(
     amount?: number;
     payment_date?: string;
     payment_method?: PaymentMethod;
+    payment_type?: PaymentType;
     receiving_account_id?: string;
     custom_receiving_account?: string;
     receipt_url?: string;
@@ -94,6 +100,7 @@ export function updatePaymentDetails(
     amount: updates.amount !== undefined ? updates.amount : oldPayment.amount,
     payment_date: updates.payment_date || oldPayment.payment_date,
     payment_method: updates.payment_method || oldPayment.payment_method,
+    payment_type: updates.payment_type || oldPayment.payment_type || 'course',
     receiving_account_id: updates.receiving_account_id || oldPayment.receiving_account_id,
     custom_receiving_account:
       updates.custom_receiving_account !== undefined

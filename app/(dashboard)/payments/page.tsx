@@ -239,7 +239,18 @@ export default function PaymentsPage() {
                       <p className="font-black text-base text-emerald-600">
                         +{formatCurrency(pay.amount)}
                       </p>
-                      <StatusBadge status={pay.status} type="payment" className="mt-1" />
+                      <div className="flex items-center justify-end gap-1 mt-1">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                            pay.payment_type === 'material'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-blue-50 text-blue-700 border-blue-200'
+                          }`}
+                        >
+                          {pay.payment_type === 'material' ? 'ماتريال' : 'كورس'}
+                        </span>
+                        <StatusBadge status={pay.status} type="payment" />
+                      </div>
                     </div>
                   </div>
 
@@ -337,7 +348,18 @@ export default function PaymentsPage() {
                         مجموعة #{pay.groupStudent?.group?.group_number || '-'}
                       </td>
                       <td className="p-4 font-black text-emerald-600 text-sm">
-                        +{formatCurrency(pay.amount)}
+                        <div className="flex flex-col gap-1">
+                          <span>+{formatCurrency(pay.amount)}</span>
+                          <span
+                            className={`inline-flex w-fit items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              pay.payment_type === 'material'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {pay.payment_type === 'material' ? 'ماتريال' : 'كورس'}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-4 font-medium text-slate-600">{formatDate(pay.payment_date)}</td>
                       <td className="p-4 font-semibold text-slate-800">{pay.payment_method}</td>

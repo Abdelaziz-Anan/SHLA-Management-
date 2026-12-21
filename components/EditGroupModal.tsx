@@ -34,6 +34,7 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
     end_time: '',
     total_sessions: 8,
     course_price: 0,
+    material_price: 0,
     days: [] as string[],
     status: 'active' as GroupStatus,
     notes: '',
@@ -55,6 +56,7 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
         end_time: group.end_time || '',
         total_sessions: group.total_sessions || 8,
         course_price: group.course_price || 0,
+        material_price: group.material_price || 0,
         days: group.days || [],
         status: group.status || 'active',
         notes: group.notes || '',
@@ -95,6 +97,7 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
         end_time: formData.end_time,
         total_sessions: Number(formData.total_sessions) || 8,
         course_price: Number(formData.course_price) || 0,
+        material_price: Number(formData.material_price) || 0,
         days: formData.days,
         status: formData.status,
         notes: formData.notes,
@@ -141,7 +144,20 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
               </div>
             )}
 
-            {/* Group Number & Course Price */}
+            {/* Full-width Enlarged Group Name */}
+            <div>
+              <label className="block font-bold text-slate-700 mb-1.5 text-xs sm:text-sm">اسم الجروب / الكورس *</label>
+              <input
+                type="text"
+                required
+                placeholder="مثال: General English (Adults) - Group A"
+                value={formData.course_name}
+                onChange={e => setFormData({ ...formData, course_name: e.target.value })}
+                className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-sm sm:text-base font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
+              />
+            </div>
+
+            {/* Group Number & Level */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">رقم المجموعة *</label>
@@ -155,6 +171,20 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
                 />
               </div>
 
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">المستوى (Level)</label>
+                <input
+                  type="text"
+                  placeholder="مثال: Level 1"
+                  value={formData.level}
+                  onChange={e => setFormData({ ...formData, level: e.target.value })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Course Price & Material Price (Separated) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">سعر الكورس (EGP) *</label>
                 <input
@@ -170,29 +200,19 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-emerald-600 focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
                 />
               </div>
-            </div>
-
-            {/* Course Name & Level */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">اسم الكورس *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.course_name}
-                  onChange={e => setFormData({ ...formData, course_name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">المستوى (Level)</label>
+                <label className="block font-bold text-amber-800 mb-1">سعر الماتريال / الكتب (EGP)</label>
                 <input
                   type="text"
-                  placeholder="مثال: Level 1"
-                  value={formData.level}
-                  onChange={e => setFormData({ ...formData, level: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
+                  inputMode="numeric"
+                  placeholder="مثال: 150 (منفصل عن الكورس)"
+                  value={formData.material_price ? formData.material_price : ''}
+                  onChange={e => {
+                    const val = e.target.value.replace(/[^0-9]/g, '');
+                    setFormData({ ...formData, material_price: val === '' ? 0 : Number(val) });
+                  }}
+                  className="w-full p-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-sm font-black text-amber-700 focus:ring-2 focus:ring-amber-500 focus:bg-white transition-all"
                 />
               </div>
             </div>

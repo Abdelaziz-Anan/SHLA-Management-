@@ -53,6 +53,7 @@ export interface Group {
   end_time: string;
   total_sessions: number;
   course_price: number;
+  material_price?: number;
   status: GroupStatus;
   notes?: string;
   days?: string[];
@@ -83,6 +84,7 @@ export interface Student {
 
 export type BookingMethod = 'Center' | 'V.cash' | 'InstaPay' | 'Bank Transfer' | 'Other';
 export type PaymentMethod = 'Cash' | 'Vodafone Cash' | 'InstaPay' | 'Bank Transfer' | 'Other';
+export type PaymentType = 'course' | 'material';
 
 export interface GroupStudent {
   id: string;
@@ -91,6 +93,7 @@ export interface GroupStudent {
   booking_date: string;
   booking_method: BookingMethod;
   course_price: number;
+  material_price?: number;
   status: 'active' | 'transferred' | 'completed' | 'cancelled';
   notes?: string;
   student?: Student;
@@ -98,6 +101,10 @@ export interface GroupStudent {
   payments?: Payment[];
   total_paid?: number;
   remaining_balance?: number;
+  course_paid?: number;
+  course_remaining?: number;
+  material_paid?: number;
+  material_remaining?: number;
   receiving_account_id?: string;
   receiving_account_number?: string;
   custom_receiving_account?: string;
@@ -112,6 +119,7 @@ export interface Payment {
   amount: number;
   payment_date: string;
   payment_method: PaymentMethod;
+  payment_type?: PaymentType;
   receiving_account_id?: string;
   receiving_account?: PaymentAccount;
   receipt_url?: string;
@@ -185,11 +193,15 @@ export interface AuditLog {
 
 export interface FinanceSummary {
   total_collected: number;
+  course_collected?: number;
+  material_collected?: number;
   received_by_manager: number;
   received_by_center: number;
   total_settled_to_manager: number;
   remaining_with_center: number;
   total_outstanding_students: number;
+  course_outstanding?: number;
+  material_outstanding?: number;
   payment_count: number;
   student_count: number;
   group_count: number;

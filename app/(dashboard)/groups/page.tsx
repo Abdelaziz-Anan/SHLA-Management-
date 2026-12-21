@@ -63,6 +63,7 @@ export default function GroupsPage() {
     end_time: '08:30 PM',
     total_sessions: 8,
     course_price: 0,
+    material_price: 0,
     days: ['Sunday', 'Wednesday'],
     notes: '',
   });
@@ -163,6 +164,7 @@ export default function GroupsPage() {
         end_time: formData.end_time,
         total_sessions: Number(formData.total_sessions),
         course_price: Number(formData.course_price),
+        material_price: Number(formData.material_price) || 0,
         status: 'active',
         days: formData.days,
         notes: formData.notes,
@@ -180,6 +182,7 @@ export default function GroupsPage() {
         end_time: '08:30 PM',
         total_sessions: 8,
         course_price: 0,
+        material_price: 0,
         days: ['Sunday', 'Wednesday'],
         notes: '',
       });
@@ -308,17 +311,24 @@ export default function GroupsPage() {
                     </span>
                     <StatusBadge status={group.status} type="group" />
                   </div>
-                  <span className="text-xs sm:text-sm font-black text-emerald-600">
-                    {formatCurrency(group.course_price)}
-                  </span>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span className="text-xs sm:text-sm font-black text-emerald-600">
+                      {formatCurrency(group.course_price)}
+                    </span>
+                    {(group.material_price || 0) > 0 && (
+                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/70">
+                        + ماتريال: {formatCurrency(group.material_price || 0)}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Main Details */}
                 <div className="mt-3.5 space-y-2.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-2 font-black text-slate-900 text-sm">
-                    <BookOpen className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                    <span className="line-clamp-1">
-                      {group.course_name} - {group.level}
+                  <div className="flex items-start gap-2 font-black text-slate-900 text-base sm:text-lg leading-snug">
+                    <BookOpen className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                    <span className="line-clamp-2">
+                      {group.course_name} {group.level ? `- ${group.level}` : ''}
                     </span>
                   </div>
 
@@ -406,6 +416,19 @@ export default function GroupsPage() {
                 </div>
               )}
 
+              {/* Full-width Enlarged Group Name */}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5 text-xs sm:text-sm">اسم الجروب / الكورس *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="مثال: General English (Adults) - Group A"
+                  value={formData.course_name}
+                  onChange={e => setFormData({ ...formData, course_name: e.target.value })}
+                  className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-sm sm:text-base font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">رقم المجموعة *</label>
@@ -419,6 +442,18 @@ export default function GroupsPage() {
                   />
                 </div>
 
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">المستوى (Level)</label>
+                  <input
+                    type="text"
+                    value={formData.level}
+                    onChange={e => setFormData({ ...formData, level: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">سعر الكورس (EGP) *</label>
                   <input
@@ -434,27 +469,19 @@ export default function GroupsPage() {
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-emerald-600 focus:ring-2 focus:ring-blue-500 focus:bg-white"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">اسم الكورس *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.course_name}
-                    onChange={e => setFormData({ ...formData, course_name: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">المستوى (Level)</label>
+                  <label className="block font-bold text-amber-800 mb-1">سعر الماتريال / الكتب (EGP)</label>
                   <input
                     type="text"
-                    value={formData.level}
-                    onChange={e => setFormData({ ...formData, level: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    inputMode="numeric"
+                    placeholder="مثال: 150 (منفصل عن الكورس)"
+                    value={formData.material_price ? formData.material_price : ''}
+                    onChange={e => {
+                      const val = e.target.value.replace(/[^0-9]/g, '');
+                      setFormData({ ...formData, material_price: val === '' ? 0 : Number(val) });
+                    }}
+                    className="w-full p-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-sm font-black text-amber-700 focus:ring-2 focus:ring-amber-500 focus:bg-white"
                   />
                 </div>
               </div>

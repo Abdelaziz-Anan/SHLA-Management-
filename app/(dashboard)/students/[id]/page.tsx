@@ -14,7 +14,7 @@ import {
 import { getGroups } from '@/services/group-service';
 import { getCurrentUser } from '@/services/auth-service';
 import { store } from '@/lib/store';
-import { GroupStudent, Payment, PaymentMethod, Group } from '@/types';
+import { GroupStudent, Payment, PaymentMethod, PaymentType, Group } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ReceiptModal } from '@/components/ReceiptModal';
@@ -62,6 +62,7 @@ export default function StudentProfilePage() {
   // New Payment Form
   const [payAmount, setPayAmount] = useState<number>(0);
   const [payMethod, setPayMethod] = useState<PaymentMethod>('Vodafone Cash');
+  const [payType, setPayType] = useState<PaymentType>('course');
   const [payAccountId, setPayAccountId] = useState<string>('acc-center-wallet');
   const [payCustomWallet, setPayCustomWallet] = useState<string>('');
   const [payDate, setPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -74,6 +75,7 @@ export default function StudentProfilePage() {
   const [editPayAmount, setEditPayAmount] = useState<number>(0);
   const [editPayDate, setEditPayDate] = useState<string>('');
   const [editPayMethod, setEditPayMethod] = useState<PaymentMethod>('Vodafone Cash');
+  const [editPayType, setEditPayType] = useState<PaymentType>('course');
   const [editAccountId, setEditAccountId] = useState<string>('acc-center-wallet');
   const [editCustomWallet, setEditCustomWallet] = useState<string>('');
   const [editPayStatus, setEditPayStatus] = useState<'valid' | 'reversed'>('valid');
@@ -147,6 +149,7 @@ export default function StudentProfilePage() {
         amount: Number(payAmount),
         payment_date: payDate,
         payment_method: payMethod,
+        payment_type: payType,
         receiving_account_id: finalAccId,
         custom_receiving_account: finalCustomAcc,
         receipt_url: payReceiptUrl,
@@ -157,6 +160,7 @@ export default function StudentProfilePage() {
       setPayNotes('');
       setPayReceiptUrl('');
       setPayCustomWallet('');
+      setPayType('course');
       loadData();
       alert('تم تسجيل الدفعة المالية بنجاح');
     } catch (err: any) {
@@ -169,6 +173,7 @@ export default function StudentProfilePage() {
     setEditPayAmount(payment.amount);
     setEditPayDate(payment.payment_date);
     setEditPayMethod(payment.payment_method);
+    setEditPayType(payment.payment_type || 'course');
     setEditPayStatus(payment.status);
 
     const accId = payment.receiving_account_id;
@@ -218,6 +223,7 @@ export default function StudentProfilePage() {
         amount: Number(editPayAmount),
         payment_date: editPayDate,
         payment_method: editPayMethod,
+        payment_type: editPayType,
         receiving_account_id: finalAccId,
         custom_receiving_account: finalCustomAcc,
         status: editPayStatus,
@@ -519,7 +525,20 @@ export default function StudentProfilePage() {
                         className={`hover:bg-slate-50/90 transition-colors even:bg-slate-50/40 ${stripeClass}`}
                       >
                       <td className="p-4 font-bold text-slate-400">#{pay.id.slice(-6)}</td>
-                      <td className="p-4 font-black text-emerald-600 text-sm">+{formatCurrency(pay.amount)}</td>
+                      <td className="p-4 font-black text-emerald-600 text-sm">
+                        <div className="flex flex-col gap-1">
+                          <span>+{formatCurrency(pay.amount)}</span>
+                          <span
+                            className={`inline-flex w-fit items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              pay.payment_type === 'material'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {pay.payment_type === 'material' ? 'ماتريال' : 'كورس'}
+                          </span>
+                        </div>
+                      </td>
                       <td className="p-4 font-medium text-slate-600">{formatDate(pay.payment_date)}</td>
                       <td className="p-4 font-semibold text-slate-800">{pay.payment_method}</td>
                       <td className="p-4 font-bold text-purple-700">
@@ -602,6 +621,35 @@ export default function StudentProfilePage() {
                   {payError}
                 </div>
               )}
+
+              {/* Payment Category: Course vs Material */}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">بند الدفعة (كورس أم ماتريال) *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPayType('course')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      payType === 'course'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    رسوم الكورس
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayType('material')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      payType === 'material'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    ماتريال / كتب
+                  </button>
+                </div>
+              </div>
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">المبلغ المحصل (ج.م) *</label>
@@ -729,6 +777,35 @@ export default function StudentProfilePage() {
                   {editPayError}
                 </div>
               )}
+
+              {/* Payment Category: Course vs Material */}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">بند الدفعة (كورس أم ماتريال) *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditPayType('course')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      editPayType === 'course'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    رسوم الكورس
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditPayType('material')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      editPayType === 'material'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    ماتريال / كتب
+                  </button>
+                </div>
+              </div>
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">المبلغ المحصل (ج.م) *</label>

@@ -82,6 +82,7 @@ export default function GroupDetailsPage() {
   const [customWalletNumber, setCustomWalletNumber] = useState('');
   const [editPaidAmount, setEditPaidAmount] = useState<number>(0);
   const [editCoursePrice, setEditCoursePrice] = useState<number>(540);
+  const [editMaterialPrice, setEditMaterialPrice] = useState<number>(0);
   const [editError, setEditError] = useState('');
 
   const loadData = () => {
@@ -192,6 +193,7 @@ export default function GroupDetailsPage() {
     setEditBookingMethod(gs.booking_method || 'Center');
     setEditPaidAmount(gs.total_paid || 0);
     setEditCoursePrice(gs.course_price || 540);
+    setEditMaterialPrice(gs.material_price ?? group?.material_price ?? 0);
 
     const currentAccNum = gs.receiving_account_number || '';
     const accId = gs.receiving_account_id || gs.payments?.[0]?.receiving_account_id;
@@ -245,6 +247,7 @@ export default function GroupDetailsPage() {
         custom_receiving_account: finalCustomAcc,
         paid_amount: Number(editPaidAmount) || 0,
         course_price: Number(editCoursePrice) || 540,
+        material_price: Number(editMaterialPrice) || 0,
       });
 
       setEditingRowStudent(null);
@@ -365,11 +368,16 @@ export default function GroupDetailsPage() {
           </div>
 
           <div className="flex flex-row md:flex-col items-center md:items-end justify-between border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-            <div>
+            <div className="text-right md:text-left">
               <p className="text-[11px] text-slate-400 font-bold">{t('سعر الكورس للطالب', 'Course Price')}</p>
               <p className="text-xl sm:text-2xl font-black text-emerald-600">
                 {formatCurrency(group.course_price)}
               </p>
+              {(group.material_price || 0) > 0 && (
+                <p className="text-xs font-black text-amber-700 mt-1">
+                  {t('سعر الماتريال', 'Material Price')}: {formatCurrency(group.material_price || 0)}
+                </p>
+              )}
             </div>
             <div className="mt-1 md:mt-2 text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl flex items-center gap-2">
               <span>{activeCount} {t('نشط', 'active')}</span>
@@ -853,14 +861,24 @@ export default function GroupDetailsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">سعر الكورس للمجموعة</label>
+                  <label className="block font-bold text-slate-700 mb-1">سعر الكورس</label>
                   <input
                     type="number"
                     value={editCoursePrice}
                     onChange={e => setEditCoursePrice(Number(e.target.value))}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-amber-800 mb-1">سعر الماتريال</label>
+                  <input
+                    type="number"
+                    value={editMaterialPrice}
+                    onChange={e => setEditMaterialPrice(Number(e.target.value))}
+                    className="w-full p-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700"
                   />
                 </div>
 

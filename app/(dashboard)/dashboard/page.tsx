@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
-import { getFinanceSummary } from '@/services/finance-service';
+import { getFinanceSummary, ARABIC_MONTHS } from '@/services/finance-service';
 import { getGroups } from '@/services/group-service';
 import { getGroupStudentsWithDetails } from '@/services/student-service';
 import { store } from '@/lib/store';
@@ -25,7 +25,14 @@ import {
 
 export default function DashboardPage() {
   const { t } = useLanguage();
+  const now = new Date();
+  const currentYear = now.getFullYear().toString();
+  const currentMonthNum = String(now.getMonth() + 1).padStart(2, '0');
+  const currentMonthKey = `${currentYear}-${currentMonthNum}`;
+  const currentMonthObj = ARABIC_MONTHS.find(m => m.num === currentMonthNum) || ARABIC_MONTHS[0];
+
   const [summary, setSummary] = useState(getFinanceSummary());
+  const [monthlySummary, setMonthlySummary] = useState(getFinanceSummary(currentMonthKey));
   const [groups, setGroups] = useState(getGroups());
   const [payments, setPayments] = useState<any[]>([]);
   const [coverUrl, setCoverUrl] = useState<string>('/cover.jpeg');
@@ -33,7 +40,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const loadDashboardData = () => {
+      const today = new Date();
+      const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
       setSummary(getFinanceSummary());
+      setMonthlySummary(getFinanceSummary(ym));
       setGroups(getGroups());
       const center = store.getCenter();
       setCoverUrl(center.cover_url || '/cover.jpeg');
@@ -176,9 +186,20 @@ export default function DashboardPage() {
       {/* Primary Metrics Grid (2 columns on mobile, 4 on desktop) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <StatCard
-          title={t('إجمالي المقبوضات', 'Total Collected')}
-          value={formatCurrency(summary.total_collected)}
-          subtitle={t(`${summary.payment_count} عملية معتمدة`, `${summary.payment_count} verified`)}
+          title={t(`إجمالي المقبوضات (${currentMonthObj.name})`, `Total Collected (${currentMonthObj.en})`)}
+          value={formatCurrency(monthlySummary.total_collected)}
+          subtitle={
+            (monthlySummary.material_collected || 0) > 0
+              ? t(
+                  `كورس: ${formatCurrency(monthlySummary.course_collected || 0)} • ماتريال: ${formatCurrency(monthlySummary.material_collected || 0)}`,
+                  `Course: ${formatCurrency(monthlySummary.course_collected || 0)} • Material: ${formatCurrency(monthlySummary.material_collected || 0)}`
+                )
+              : t(
+                  `${monthlySummary.payment_count} عملية في شهر ${currentMonthObj.name} ${currentYear}`,
+                  `${monthlySummary.payment_count} verified in ${currentMonthObj.en} ${currentYear}`
+                )
+          }
+          badge={t('الشهر الحالي', 'Current Month')}
           icon={Wallet}
           variant="blue"
           className="animate-slide-up stagger-1"

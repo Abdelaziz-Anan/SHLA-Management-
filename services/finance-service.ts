@@ -92,6 +92,8 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
   const accountMap = new Map(accounts.map(a => [a.id, a]));
 
   let totalCollected = 0;
+  let courseCollected = 0;
+  let materialCollected = 0;
   let managerReceived = 0;
   let centerReceived = 0;
 
@@ -99,6 +101,11 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     const p = payments[i];
     const acc = p.receiving_account_id ? accountMap.get(p.receiving_account_id) : undefined;
     totalCollected += p.amount;
+    if (p.payment_type === 'material') {
+      materialCollected += p.amount;
+    } else {
+      courseCollected += p.amount;
+    }
     const isCenterAccount =
       acc?.owner_type === 'center' ||
       p.receiving_account_id === 'acc-center-cash' ||
@@ -139,19 +146,34 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
   // When all-time, it reflects total current physical desk cash remaining
   const remainingWithCenter = Math.max(0, centerReceived - totalSettled);
 
-  // Pre-aggregate payments sum per group_student_id
-  const paidMap = new Map<string, number>();
+  // Pre-aggregate course & material payments sum per group_student_id
+  const coursePaidMap = new Map<string, number>();
+  const materialPaidMap = new Map<string, number>();
   for (let i = 0; i < validPayments.length; i++) {
     const p = validPayments[i];
-    paidMap.set(p.group_student_id, (paidMap.get(p.group_student_id) || 0) + p.amount);
+    if (p.payment_type === 'material') {
+      materialPaidMap.set(p.group_student_id, (materialPaidMap.get(p.group_student_id) || 0) + p.amount);
+    } else {
+      coursePaidMap.set(p.group_student_id, (coursePaidMap.get(p.group_student_id) || 0) + p.amount);
+    }
   }
 
-  // Outstanding dues
+  // Outstanding dues separated by course vs material
+  const groupMap = new Map(groups.map(g => [g.id, g]));
   let totalOutstanding = 0;
+  let courseOutstanding = 0;
+  let materialOutstanding = 0;
   for (let i = 0; i < groupStudents.length; i++) {
     const gs = groupStudents[i];
-    const paid = paidMap.get(gs.id) || 0;
-    totalOutstanding += Math.max(0, gs.course_price - paid);
+    const group = groupMap.get(gs.group_id);
+    const matPrice = gs.material_price ?? group?.material_price ?? 0;
+    const cPaid = coursePaidMap.get(gs.id) || 0;
+    const mPaid = materialPaidMap.get(gs.id) || 0;
+    const cRem = Math.max(0, gs.course_price - cPaid);
+    const mRem = Math.max(0, matPrice - mPaid);
+    courseOutstanding += cRem;
+    materialOutstanding += mRem;
+    totalOutstanding += cRem + mRem;
   }
 
   // Active enrolled students count
@@ -160,11 +182,15 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
 
   return {
     total_collected: totalCollected,
+    course_collected: courseCollected,
+    material_collected: materialCollected,
     received_by_manager: managerReceived,
     received_by_center: centerReceived,
     total_settled_to_manager: totalSettled,
     remaining_with_center: remainingWithCenter,
     total_outstanding_students: totalOutstanding,
+    course_outstanding: courseOutstanding,
+    material_outstanding: materialOutstanding,
     payment_count: payments.length,
     student_count: activeStudentCount,
     group_count: groups.length,

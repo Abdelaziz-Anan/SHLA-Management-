@@ -1,4 +1,4 @@
-import { Student, GroupStudent, BookingMethod, StudentTransfer, Payment, PaymentMethod } from '@/types';
+import { Student, GroupStudent, BookingMethod, StudentTransfer, Payment, PaymentMethod, PaymentType } from '@/types';
 import { store } from '@/lib/store';
 import { getPaymentStatus } from '@/lib/utils';
 import { getCurrentUser } from './auth-service';
@@ -65,12 +65,24 @@ export function getGroupStudentsWithDetails(
     const studentPayments = paymentsByGS.get(gs.id) || [];
 
     let total_paid = 0;
+    let course_paid = 0;
+    let material_paid = 0;
     for (let i = 0; i < studentPayments.length; i++) {
-      total_paid += studentPayments[i].amount;
+      const p = studentPayments[i];
+      total_paid += p.amount;
+      if (p.payment_type === 'material') {
+        material_paid += p.amount;
+      } else {
+        course_paid += p.amount;
+      }
     }
 
-    const remaining_balance = Math.max(0, gs.course_price - total_paid);
-    const payment_status = getPaymentStatus(gs.course_price, total_paid);
+    const material_price = gs.material_price ?? group?.material_price ?? 0;
+    const course_remaining = Math.max(0, gs.course_price - course_paid);
+    const material_remaining = Math.max(0, material_price - material_paid);
+    const total_due = gs.course_price + material_price;
+    const remaining_balance = course_remaining + material_remaining;
+    const payment_status = getPaymentStatus(total_due, total_paid);
 
     // Resolve receiving account display
     const firstPay = studentPayments[0];
@@ -85,11 +97,16 @@ export function getGroupStudentsWithDetails(
 
     return {
       ...gs,
+      material_price,
       student,
       group,
       payments: studentPayments,
       total_paid,
       remaining_balance,
+      course_paid,
+      course_remaining,
+      material_paid,
+      material_remaining,
       receiving_account_number,
       payment_status,
     };
@@ -125,11 +142,20 @@ export function getGroupStudentById(id: string): GroupStudent | null {
       receiving_account: p.receiving_account_id ? accountMap.get(p.receiving_account_id) : undefined,
     }));
 
-  const total_paid = studentPayments
-    .filter(p => p.status === 'valid')
+  const validStudentPayments = studentPayments.filter(p => p.status === 'valid');
+  const course_paid = validStudentPayments
+    .filter(p => p.payment_type !== 'material')
     .reduce((sum, p) => sum + p.amount, 0);
-  const remaining_balance = Math.max(0, gs.course_price - total_paid);
-  const payment_status = getPaymentStatus(gs.course_price, total_paid);
+  const material_paid = validStudentPayments
+    .filter(p => p.payment_type === 'material')
+    .reduce((sum, p) => sum + p.amount, 0);
+  const total_paid = course_paid + material_paid;
+  const material_price = gs.material_price ?? group?.material_price ?? 0;
+  const course_remaining = Math.max(0, gs.course_price - course_paid);
+  const material_remaining = Math.max(0, material_price - material_paid);
+  const total_due = gs.course_price + material_price;
+  const remaining_balance = course_remaining + material_remaining;
+  const payment_status = getPaymentStatus(total_due, total_paid);
 
   const firstPay = studentPayments[0];
   let receiving_account_number = '-';
@@ -143,11 +169,16 @@ export function getGroupStudentById(id: string): GroupStudent | null {
 
   return {
     ...gs,
+    material_price,
     student,
     group,
     payments: studentPayments,
     total_paid,
     remaining_balance,
+    course_paid,
+    course_remaining,
+    material_paid,
+    material_remaining,
     receiving_account_number,
     payment_status,
   };
@@ -162,6 +193,7 @@ export function addStudentToGroup(data: {
   initial_payment?: {
     amount: number;
     payment_method: any;
+    payment_type?: PaymentType;
     receiving_account_id: string;
     receipt_url?: string;
     notes?: string;
@@ -210,6 +242,7 @@ export function addStudentToGroup(data: {
     booking_date: data.booking_date || new Date().toISOString().split('T')[0],
     booking_method: data.booking_method,
     course_price: targetGroup.course_price,
+    material_price: targetGroup.material_price || 0,
     status: 'active',
     notes: data.notes,
     created_at: new Date().toISOString(),
@@ -227,6 +260,7 @@ export function addStudentToGroup(data: {
       amount: data.initial_payment.amount,
       payment_date: data.booking_date || new Date().toISOString().split('T')[0],
       payment_method: data.initial_payment.payment_method,
+      payment_type: data.initial_payment.payment_type || 'course',
       receiving_account_id: data.initial_payment.receiving_account_id,
       receipt_url: data.initial_payment.receipt_url,
       created_by: currentUser?.id,
@@ -261,6 +295,7 @@ export function updateStudentEnrollmentDetails(
     custom_receiving_account?: string;
     paid_amount?: number;
     course_price?: number;
+    material_price?: number;
   }
 ): void {
   const currentUser = getCurrentUser();
@@ -293,6 +328,9 @@ export function updateStudentEnrollmentDetails(
   }
   if (updates.course_price !== undefined && updates.course_price >= 0) {
     gs.course_price = updates.course_price;
+  }
+  if (updates.material_price !== undefined && updates.material_price >= 0) {
+    gs.material_price = updates.material_price;
   }
   gs.updated_at = new Date().toISOString();
 

@@ -6,7 +6,7 @@ import { getGroupStudentsWithDetails, addStudentToGroup, checkPhoneDuplicate, de
 import { getGroups } from '@/services/group-service';
 import { getCurrentUser } from '@/services/auth-service';
 import { store } from '@/lib/store';
-import { GroupStudent, Group, BookingMethod, PaymentMethod } from '@/types';
+import { GroupStudent, Group, BookingMethod, PaymentMethod, PaymentType } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { exportStudentsToCSV } from '@/lib/export-utils';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -45,6 +45,7 @@ export default function StudentsPage() {
     booking_method: 'Center' as BookingMethod,
     initial_payment_amount: 0,
     payment_method: 'Vodafone Cash' as PaymentMethod,
+    payment_type: 'course' as PaymentType,
     receiving_account_id: 'acc-center-cash',
     receipt_url: '',
     notes: '',
@@ -148,6 +149,7 @@ export default function StudentsPage() {
         initial_payment: formData.initial_payment_amount > 0 ? {
           amount: Number(formData.initial_payment_amount),
           payment_method: formData.payment_method,
+          payment_type: formData.payment_type,
           receiving_account_id: formData.receiving_account_id,
           receipt_url: formData.receipt_url,
         } : undefined,
@@ -162,6 +164,7 @@ export default function StudentsPage() {
         booking_method: 'Center',
         initial_payment_amount: 0,
         payment_method: 'Vodafone Cash',
+        payment_type: 'course',
         receiving_account_id: 'acc-center-cash',
         receipt_url: '',
         notes: '',
@@ -489,36 +492,36 @@ export default function StudentsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">المجموعة الدراسية *</label>
-                  <select
-                    value={formData.group_id}
-                    onChange={e => setFormData({ ...formData, group_id: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 text-xs focus:ring-2 focus:ring-blue-500"
-                  >
-                    {groups.map(g => (
-                      <option key={g.id} value={g.id}>
-                        مجموعة #{g.group_number} - {g.course_name} ({g.level})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* Full-width Enlarged Group Select */}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5 text-xs sm:text-sm">اسم المجموعة الدراسية *</label>
+                <select
+                  value={formData.group_id}
+                  onChange={e => setFormData({ ...formData, group_id: e.target.value })}
+                  className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
+                >
+                  {groups.map(g => (
+                    <option key={g.id} value={g.id}>
+                      مجموعة #{g.group_number} - {g.course_name} ({g.level})
+                      {(g.material_price || 0) > 0 ? ` • كورس ${g.course_price} + ماتريال ${g.material_price}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">طريقة الحجز *</label>
-                  <select
-                    value={formData.booking_method}
-                    onChange={e => setFormData({ ...formData, booking_method: e.target.value as BookingMethod })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Center">Center (مكتب السنتر)</option>
-                    <option value="V.cash">V.cash (فودافون كاش)</option>
-                    <option value="InstaPay">InstaPay (إنستاباي)</option>
-                    <option value="Bank Transfer">تحويل بنكي</option>
-                    <option value="Other">أخرى</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">طريقة الحجز *</label>
+                <select
+                  value={formData.booking_method}
+                  onChange={e => setFormData({ ...formData, booking_method: e.target.value as BookingMethod })}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="Center">Center (مكتب السنتر)</option>
+                  <option value="V.cash">V.cash (فودافون كاش)</option>
+                  <option value="InstaPay">InstaPay (إنستاباي)</option>
+                  <option value="Bank Transfer">تحويل بنكي</option>
+                  <option value="Other">أخرى</option>
+                </select>
               </div>
 
               {/* Initial Payment Section */}
@@ -528,6 +531,32 @@ export default function StudentsPage() {
                     <Receipt className="w-4 h-4 text-emerald-600" />
                     <span>سداد دفعة أولى عند الحجز (اختياري)</span>
                   </span>
+                </div>
+
+                {/* Payment Category: Course vs Material */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, payment_type: 'course' })}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      formData.payment_type === 'course'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    رسوم الكورس
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, payment_type: 'material' })}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                      formData.payment_type === 'material'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    ماتريال / كتب
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

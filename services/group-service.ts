@@ -117,22 +117,40 @@ export function updateGroup(id: string, updates: Partial<Group>): Group {
   groups[index] = updatedGroup;
   store.saveGroups(groups);
 
-  // If course_price changed, update students whose price was matching the old group price
-  if (updates.course_price !== undefined && Number(updates.course_price) !== oldGroup.course_price) {
+  // If course_price or material_price changed, update students whose price matched the old group price
+  const coursePriceChanged = updates.course_price !== undefined && Number(updates.course_price) !== oldGroup.course_price;
+  const materialPriceChanged = updates.material_price !== undefined && Number(updates.material_price) !== (oldGroup.material_price || 0);
+  if (coursePriceChanged || materialPriceChanged) {
     const allEnrollments = store.getGroupStudents();
     let hasChanges = false;
     const updatedEnrollments = allEnrollments.map(gs => {
-      if (gs.group_id === id && (gs.course_price === oldGroup.course_price || !gs.course_price)) {
-        hasChanges = true;
-        const newPrice = Number(updates.course_price);
-        const paid = gs.total_paid || 0;
-        const rem = Math.max(0, newPrice - paid);
-        return {
-          ...gs,
-          course_price: newPrice,
-          total_paid: paid,
-          remaining_balance: rem,
-        };
+      if (gs.group_id === id) {
+        let nextCourse = gs.course_price;
+        let nextMaterial = gs.material_price || 0;
+        let changed = false;
+
+        if (coursePriceChanged && (gs.course_price === oldGroup.course_price || !gs.course_price)) {
+          nextCourse = Number(updates.course_price);
+          changed = true;
+        }
+        if (materialPriceChanged && ((gs.material_price || 0) === (oldGroup.material_price || 0) || !gs.material_price)) {
+          nextMaterial = Number(updates.material_price);
+          changed = true;
+        }
+
+        if (changed) {
+          hasChanges = true;
+          const totalDue = nextCourse + nextMaterial;
+          const paid = gs.total_paid || 0;
+          const rem = Math.max(0, totalDue - paid);
+          return {
+            ...gs,
+            course_price: nextCourse,
+            material_price: nextMaterial,
+            total_paid: paid,
+            remaining_balance: rem,
+          };
+        }
       }
       return gs;
     });
