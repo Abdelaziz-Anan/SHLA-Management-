@@ -669,6 +669,24 @@ class SystemStore {
     this.setItem('settlements', settlements);
   }
 
+  // Custom Years (for Groups, Finance & Reports period selectors)
+  getCustomYears(): string[] {
+    return this.getItem<string[]>('custom_years', []);
+  }
+  addCustomYear(year: string): string[] {
+    const clean = year.trim().replace(/[^0-9]/g, '');
+    if (!/^\d{4}$/.test(clean)) {
+      throw new Error('يرجى إدخال سنة صحيحة مكونة من 4 أرقام (مثال: 2028)');
+    }
+    const current = this.getCustomYears();
+    if (!current.includes(clean)) {
+      const updated = Array.from(new Set([...current, clean])).sort((a, b) => b.localeCompare(a));
+      this.setItem('custom_years', updated);
+      return updated;
+    }
+    return current;
+  }
+
   // Audit Logs
   getAuditLogs(): AuditLog[] {
     return this.getItem('audit_logs', INITIAL_AUDIT_LOGS);

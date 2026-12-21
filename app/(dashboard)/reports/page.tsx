@@ -27,6 +27,7 @@ import {
   ArrowRight,
   Sparkles,
   BarChart3,
+  Plus,
 } from 'lucide-react';
 import {
   BarChart,
@@ -160,6 +161,23 @@ export default function ReportsPage() {
     window.print();
   };
 
+  const handleAddYear = () => {
+    const input = prompt('أدخل السنة الجديدة (4 أرقام، مثال: 2028):');
+    if (!input) return;
+    try {
+      const clean = input.trim().replace(/[^0-9]/g, '');
+      if (!/^\d{4}$/.test(clean)) {
+        alert('يرجى إدخال سنة صحيحة مكونة من 4 أرقام (مثال: 2028)');
+        return;
+      }
+      store.addCustomYear(clean);
+      setAvailableYears(getAvailableFinancialYears());
+      setSelectedYear(clean);
+    } catch (e: any) {
+      alert(e.message || 'تعذر إضافة السنة');
+    }
+  };
+
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       {/* Printable Header */}
@@ -260,7 +278,7 @@ export default function ReportsPage() {
                   <button
                     key={yr}
                     onClick={() => setSelectedYear(yr)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex-shrink-0 ${
                       selectedYear === yr
                         ? 'bg-slate-900 text-white shadow-xs'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -269,6 +287,15 @@ export default function ReportsPage() {
                     {yr}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={handleAddYear}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 flex items-center gap-1 flex-shrink-0 transition-all"
+                  title="إضافة سنة جديدة"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>إضافة سنة</span>
+                </button>
               </div>
             </div>
 

@@ -51,6 +51,11 @@ export function getAvailableFinancialYears(): string[] {
     if (ym.year) years.add(ym.year);
   });
 
+  const customYears = store.getCustomYears();
+  customYears.forEach(y => {
+    if (y) years.add(y);
+  });
+
   return Array.from(years).sort((a, b) => b.localeCompare(a));
 }
 

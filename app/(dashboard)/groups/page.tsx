@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { getGroups, createGroup, deleteGroup, resetAllGroups } from '@/services/group-service';
-import { ARABIC_MONTHS, extractYearMonth } from '@/services/finance-service';
+import { ARABIC_MONTHS, extractYearMonth, getAvailableFinancialYears } from '@/services/finance-service';
+import { store } from '@/lib/store';
 import { getCurrentUser } from '@/services/auth-service';
 import { Group, GroupStatus } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -44,7 +45,9 @@ export default function GroupsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [availableYears, setAvailableYears] = useState<string[]>([]);
+  const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
+  const [selectedMonth, setSelectedMonth] = useState<string>('all'); // 'all' | '01'..'12'
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<Group | null>(null);
@@ -76,6 +79,7 @@ export default function GroupsPage() {
     setCurrentUser(getCurrentUser());
     const list = getGroups();
     setGroups(list);
+    setAvailableYears(getAvailableFinancialYears());
   };
 
   useEffect(() => {
@@ -123,27 +127,78 @@ export default function GroupsPage() {
     setIsEditModalOpen(true);
   };
 
-  // Available months dynamically extracted from groups start_date (newest first)
-  const availableMonths = useMemo(() => {
+  const handleAddYear = () => {
+    const input = prompt('أدخل السنة الجديدة (4 أرقام، مثال: 2028):');
+    if (!input) return;
+    try {
+      const clean = input.trim().replace(/[^0-9]/g, '');
+      if (!/^\d{4}$/.test(clean)) {
+        alert('يرجى إدخال سنة صحيحة مكونة من 4 أرقام (مثال: 2028)');
+        return;
+      }
+      store.addCustomYear(clean);
+      setAvailableYears(getAvailableFinancialYears());
+      setSelectedYear(clean);
+      setSelectedMonth('all');
+    } catch (e: any) {
+      alert(e.message || 'تعذر إضافة السنة');
+    }
+  };
+
+  const handleOpenCreateForPeriod = (year: string, monthNum?: string) => {
+    const targetMonth = monthNum && monthNum !== 'all' ? monthNum : '01';
+    const start = `${year}-${targetMonth}-01`;
+    const endDateObj = new Date(Number(year), Number(targetMonth), 0);
+    const end = `${year}-${targetMonth}-${String(endDateObj.getDate()).padStart(2, '0')}`;
+    setFormData(prev => ({
+      ...prev,
+      start_date: start,
+      end_date: end,
+    }));
+    setIsModalOpen(true);
+  };
+
+  const handleAddCustomMonth = () => {
+    const yrInput = prompt(`أدخل السنة (مثال: ${Number(selectedYear) + 1}):`, selectedYear);
+    if (!yrInput) return;
+    const yr = yrInput.trim().replace(/[^0-9]/g, '');
+    if (!/^\d{4}$/.test(yr)) {
+      alert('يرجى إدخال سنة صحيحة مكونة من 4 أرقام');
+      return;
+    }
+    const mInput = prompt('أدخل رقم الشهر من 1 إلى 12 (مثال: 1 ليناير):', '1');
+    if (!mInput) return;
+    const mNum = Number(mInput.trim());
+    if (isNaN(mNum) || mNum < 1 || mNum > 12) {
+      alert('يرجى إدخال رقم شهر صحيح بين 1 و 12');
+      return;
+    }
+    const mStr = String(mNum).padStart(2, '0');
+    try {
+      store.addCustomYear(yr);
+      setAvailableYears(getAvailableFinancialYears());
+      setSelectedYear(yr);
+      setSelectedMonth(mStr);
+    } catch (e: any) {
+      alert(e.message || 'تعذر إضافة الشهر');
+    }
+  };
+
+  // Count groups per month for the selected year
+  const monthCountsForSelectedYear = useMemo(() => {
     const map = new Map<string, number>();
     groups.forEach(g => {
-      const { yearMonth } = extractYearMonth(g.start_date);
-      if (yearMonth) {
-        map.set(yearMonth, (map.get(yearMonth) || 0) + 1);
+      const { year, month } = extractYearMonth(g.start_date);
+      if (year === selectedYear && month) {
+        map.set(month, (map.get(month) || 0) + 1);
       }
     });
-    return Array.from(map.entries())
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([key, count]) => {
-        const [y, m] = key.split('-');
-        const monthObj = ARABIC_MONTHS.find(am => am.num === m);
-        return {
-          key,
-          label: monthObj ? `${monthObj.name} ${y}` : key,
-          count,
-        };
-      });
-  }, [groups]);
+    return map;
+  }, [groups, selectedYear]);
+
+  const yearTotalCount = useMemo(() => {
+    return groups.filter(g => extractYearMonth(g.start_date).year === selectedYear).length;
+  }, [groups, selectedYear]);
 
   // Performance memoization for filtered groups
   const filteredGroups = useMemo(() => {
@@ -153,8 +208,12 @@ export default function GroupsPage() {
       list = list.filter(g => g.status === statusFilter);
     }
 
-    if (monthFilter !== 'all') {
-      list = list.filter(g => extractYearMonth(g.start_date).yearMonth === monthFilter);
+    if (selectedYear !== 'all') {
+      list = list.filter(g => extractYearMonth(g.start_date).year === selectedYear);
+    }
+
+    if (selectedMonth !== 'all') {
+      list = list.filter(g => extractYearMonth(g.start_date).month === selectedMonth);
     }
 
     if (search.trim()) {
@@ -169,7 +228,7 @@ export default function GroupsPage() {
     }
 
     return list;
-  }, [groups, search, statusFilter, monthFilter]);
+  }, [groups, search, statusFilter, selectedYear, selectedMonth]);
 
   // Group filtered groups into monthly buckets for clean section display
   const groupedByMonth = useMemo(() => {
@@ -337,51 +396,143 @@ export default function GroupsPage() {
         </div>
       </div>
 
-      {/* Month Filter Tabs */}
-      {availableMonths.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            onClick={() => setMonthFilter('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-black border transition-all flex-shrink-0 flex items-center gap-1.5 ${
-              monthFilter === 'all'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>كل الشهور ({groups.length})</span>
-          </button>
-          {availableMonths.map(m => (
-            <button
-              key={m.key}
-              onClick={() => setMonthFilter(m.key)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex-shrink-0 flex items-center gap-1.5 ${
-                monthFilter === m.key
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/50'
-              }`}
-            >
-              <span>{m.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
-                  monthFilter === m.key
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-100 text-slate-600'
+      {/* Year & All 12 Months Selector Card */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3.5">
+        {/* Year Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <span className="text-xs font-bold text-slate-500 flex-shrink-0 flex items-center gap-1">
+              <Calendar className="w-4 h-4 text-blue-600" />
+              <span>السنة:</span>
+            </span>
+            {availableYears.map(yr => (
+              <button
+                key={yr}
+                onClick={() => setSelectedYear(yr)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex-shrink-0 ${
+                  selectedYear === yr
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                {m.count}
-              </span>
+                {yr}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedYear('all');
+                setSelectedMonth('all');
+              }}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex-shrink-0 ${
+                selectedYear === 'all'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              كل السنوات ({groups.length})
             </button>
-          ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAddYear}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 flex items-center gap-1 transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>إضافة سنة</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAddCustomMonth}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 flex items-center gap-1 transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>إضافة شهر</span>
+            </button>
+          </div>
         </div>
-      )}
+
+        {/* All 12 Months Grid */}
+        {selectedYear !== 'all' && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500">شهور سنة {selectedYear}:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedMonth('all')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-black transition-all ${
+                  selectedMonth === 'all'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                كل شهور {selectedYear} ({yearTotalCount})
+              </button>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-1.5">
+              {ARABIC_MONTHS.map(m => {
+                const count = monthCountsForSelectedYear.get(m.num) || 0;
+                const isSelected = selectedMonth === m.num;
+                return (
+                  <button
+                    key={m.num}
+                    type="button"
+                    onClick={() => setSelectedMonth(m.num)}
+                    className={`p-2 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition-all border ${
+                      isSelected
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-600/25 font-black'
+                        : count > 0
+                        ? 'bg-blue-50/70 text-blue-900 border-blue-200 hover:bg-blue-100/70'
+                        : 'bg-slate-50 text-slate-500 border-slate-200/70 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>{m.name}</span>
+                    <span
+                      className={`text-[10px] font-black mt-0.5 px-1.5 rounded-md ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : count > 0
+                          ? 'bg-blue-200/70 text-blue-800'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Groups Grid Separated by Month */}
       {filteredGroups.length === 0 ? (
-        <div className="bg-white p-8 sm:p-12 rounded-3xl border border-slate-200 text-center">
-          <Users2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-slate-700 font-extrabold text-sm sm:text-base">لا توجد مجموعات مطابقة للبحث</p>
-          <p className="text-xs text-slate-400 mt-1">جرب تغيير كلمات البحث أو الشهر أو أنشئ مجموعة جديدة</p>
+        <div className="bg-white p-8 sm:p-12 rounded-3xl border border-slate-200 text-center space-y-3">
+          <Users2 className="w-12 h-12 text-slate-300 mx-auto" />
+          <p className="text-slate-700 font-extrabold text-sm sm:text-base">
+            {selectedYear !== 'all' && selectedMonth !== 'all'
+              ? `لا توجد مجموعات مسجلة في شهر ${ARABIC_MONTHS.find(m => m.num === selectedMonth)?.name || ''} ${selectedYear}`
+              : 'لا توجد مجموعات مطابقة للبحث'}
+          </p>
+          <p className="text-xs text-slate-400">يمكنك إنشاء مجموعة جديدة مباشرة في هذه الفترة</p>
+          {selectedYear !== 'all' && (
+            <button
+              type="button"
+              onClick={() => handleOpenCreateForPeriod(selectedYear, selectedMonth)}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>
+                إنشاء مجموعة في{' '}
+                {selectedMonth !== 'all'
+                  ? `${ARABIC_MONTHS.find(m => m.num === selectedMonth)?.name || ''} ${selectedYear}`
+                  : selectedYear}
+              </span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-8">
