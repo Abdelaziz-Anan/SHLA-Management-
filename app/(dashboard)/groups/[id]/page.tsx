@@ -355,8 +355,8 @@ export default function GroupDetailsPage() {
               <StatusBadge status={group.status} type="group" />
             </div>
 
-            <h1 className="text-xl sm:text-3xl font-black text-slate-900 mt-2 sm:mt-3 tracking-tight">
-              {group.course_name} - {group.level}
+            <h1 className="text-xl sm:text-3xl font-black text-slate-900 mt-2 sm:mt-3 tracking-tight" dir="auto">
+              {group.course_name}
             </h1>
 
             <div className="mt-3 sm:mt-4 flex flex-wrap gap-2.5 sm:gap-4 text-xs font-semibold text-slate-600">

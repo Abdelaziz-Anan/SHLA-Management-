@@ -586,8 +586,8 @@ export default function GroupsPage() {
                 <div className="mt-3.5 space-y-2.5 text-xs text-slate-600">
                   <div className="flex items-start gap-2 font-black text-slate-900 text-base sm:text-lg leading-snug">
                     <BookOpen className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                    <span className="line-clamp-2">
-                      {group.course_name} {group.level ? `- ${group.level}` : ''}
+                    <span className="line-clamp-2" dir="auto">
+                      {group.course_name}
                     </span>
                   </div>
 
