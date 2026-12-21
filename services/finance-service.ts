@@ -165,6 +165,8 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
   let totalOutstanding = 0;
   let courseOutstanding = 0;
   let materialOutstanding = 0;
+  let courseUnpaidCount = 0;
+  let materialUnpaidCount = 0;
   for (let i = 0; i < groupStudents.length; i++) {
     const gs = groupStudents[i];
     const group = groupMap.get(gs.group_id);
@@ -173,6 +175,8 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     const mPaid = materialPaidMap.get(gs.id) || 0;
     const cRem = Math.max(0, gs.course_price - cPaid);
     const mRem = Math.max(0, matPrice - mPaid);
+    if (cRem > 0) courseUnpaidCount += 1;
+    if (mRem > 0) materialUnpaidCount += 1;
     courseOutstanding += cRem;
     materialOutstanding += mRem;
     totalOutstanding += cRem;
@@ -195,6 +199,8 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     total_outstanding_students: totalOutstanding,
     course_outstanding: courseOutstanding,
     material_outstanding: materialOutstanding,
+    course_unpaid_count: courseUnpaidCount,
+    material_unpaid_count: materialUnpaidCount,
     payment_count: coursePaymentCount,
     student_count: activeStudentCount,
     group_count: groups.length,

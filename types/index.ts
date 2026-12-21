@@ -202,6 +202,8 @@ export interface FinanceSummary {
   total_outstanding_students: number;
   course_outstanding?: number;
   material_outstanding?: number;
+  course_unpaid_count?: number;
+  material_unpaid_count?: number;
   payment_count: number;
   student_count: number;
   group_count: number;

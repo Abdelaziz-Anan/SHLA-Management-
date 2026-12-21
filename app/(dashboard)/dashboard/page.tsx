@@ -216,14 +216,42 @@ export default function DashboardPage() {
           className="animate-slide-up stagger-3"
         />
 
-        <StatCard
-          title={t('مستحقات الطلاب', 'Student Debt')}
-          value={formatCurrency(summary.total_outstanding_students)}
-          subtitle={t('متبقي على الطلاب', 'Owed by students')}
-          icon={AlertCircle}
-          variant="rose"
-          className="animate-slide-up stagger-4"
-        />
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs hover-lift shine-sweep flex flex-col justify-between animate-slide-up stagger-4">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl border border-rose-100/60">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">
+              {t('مستحقات الطلاب', 'Student Dues')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 divide-x divide-x-reverse divide-slate-100">
+            <Link href="/students" className="group/item min-w-0 pl-1">
+              <p className="text-[10px] font-bold text-rose-600 truncate">
+                {t('الكورس', 'Course')}
+              </p>
+              <p className="text-sm sm:text-base font-black text-slate-900 group-hover/item:text-rose-600 transition-colors truncate" dir="ltr">
+                {formatCurrency(summary.course_outstanding ?? summary.total_outstanding_students)}
+              </p>
+              <p className="text-[10px] text-slate-400 font-semibold truncate">
+                {summary.course_unpaid_count || 0} {t('طالب', 'students')}
+              </p>
+            </Link>
+
+            <Link href="/students" className="group/item min-w-0 pr-2">
+              <p className="text-[10px] font-bold text-amber-600 truncate">
+                {t('الماتريال', 'Material')}
+              </p>
+              <p className="text-sm sm:text-base font-black text-slate-900 group-hover/item:text-amber-600 transition-colors truncate" dir="ltr">
+                {formatCurrency(summary.material_outstanding || 0)}
+              </p>
+              <p className="text-[10px] text-slate-400 font-semibold truncate">
+                {summary.material_unpaid_count || 0} {t('طالب', 'students')}
+              </p>
+            </Link>
+          </div>
+        </div>
       </div>
 
       {/* Secondary Quick Info Cards */}
