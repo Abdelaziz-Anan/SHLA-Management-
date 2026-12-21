@@ -157,29 +157,16 @@ export function EditGroupModal({ isOpen, onClose, group, onSuccess }: EditGroupM
               />
             </div>
 
-            {/* Course Name & Level */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">اسم الكورس *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.course_name}
-                  onChange={e => setFormData({ ...formData, course_name: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">المستوى (Level)</label>
-                <input
-                  type="text"
-                  placeholder="مثال: Level 1"
-                  value={formData.level}
-                  onChange={e => setFormData({ ...formData, level: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
+            {/* Course Name */}
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">اسم الكورس *</label>
+              <input
+                type="text"
+                required
+                value={formData.course_name}
+                onChange={e => setFormData({ ...formData, course_name: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-blue-500 transition-all"
+              />
             </div>
 
             {/* Course Price & Material Price side-by-side (Material excluded from income) */}
