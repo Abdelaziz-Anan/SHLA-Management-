@@ -81,8 +81,9 @@ export default function GroupDetailsPage() {
   const [accountTypeOption, setAccountTypeOption] = useState<string>('acc-center-cash');
   const [customWalletNumber, setCustomWalletNumber] = useState('');
   const [editPaidAmount, setEditPaidAmount] = useState<number>(0);
-  const [editCoursePrice, setEditCoursePrice] = useState<number>(540);
-  const [editMaterialPrice, setEditMaterialPrice] = useState<number>(0);
+  const [editMaterialPaidAmount, setEditMaterialPaidAmount] = useState<number>(0);
+  const [editCoursePrice, setEditCoursePrice] = useState<number>(750);
+  const [editMaterialPrice, setEditMaterialPrice] = useState<number>(50);
   const [editError, setEditError] = useState('');
 
   const loadData = () => {
@@ -191,9 +192,10 @@ export default function GroupDetailsPage() {
     setEditPhone(gs.student?.phone || '');
     setEditBookingDate(gs.booking_date || '');
     setEditBookingMethod(gs.booking_method || 'Center');
-    setEditPaidAmount(gs.total_paid || 0);
-    setEditCoursePrice(gs.course_price || 540);
-    setEditMaterialPrice(gs.material_price ?? group?.material_price ?? 0);
+    setEditPaidAmount(gs.course_paid ?? gs.total_paid ?? 0);
+    setEditMaterialPaidAmount(gs.material_paid ?? 0);
+    setEditCoursePrice(gs.course_price || 750);
+    setEditMaterialPrice(gs.material_price ?? group?.material_price ?? 50);
 
     const currentAccNum = gs.receiving_account_number || '';
     const accId = gs.receiving_account_id || gs.payments?.[0]?.receiving_account_id;
@@ -246,7 +248,8 @@ export default function GroupDetailsPage() {
         receiving_account_id: finalReceivingAccId,
         custom_receiving_account: finalCustomAcc,
         paid_amount: Number(editPaidAmount) || 0,
-        course_price: Number(editCoursePrice) || 540,
+        material_paid_amount: Number(editMaterialPaidAmount) || 0,
+        course_price: Number(editCoursePrice) || 750,
         material_price: Number(editMaterialPrice) || 0,
       });
 
@@ -617,14 +620,18 @@ export default function GroupDetailsPage() {
                     </div>
 
                     {/* Financial Summary Pill */}
-                    <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                    <div className="grid grid-cols-3 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
                       <div>
-                        <span className="text-slate-400 text-[10px] font-bold block">المبلغ المسدد هنا</span>
-                        <span className="font-black text-emerald-600">{formatCurrency(gs.total_paid || 0)}</span>
+                        <span className="text-slate-400 text-[10px] font-bold block">مسدد كورس</span>
+                        <span className="font-black text-emerald-600">{formatCurrency(gs.course_paid ?? gs.total_paid ?? 0)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-400 text-[10px] font-bold block">المتبقي</span>
-                        <span className="font-black text-rose-600">{formatCurrency(gs.remaining_balance || 0)}</span>
+                        <span className="text-amber-600 text-[10px] font-bold block">مسدد ماتريال</span>
+                        <span className="font-black text-amber-700">{formatCurrency(gs.material_paid ?? 0)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 text-[10px] font-bold block">متبقي كورس</span>
+                        <span className="font-black text-rose-600">{formatCurrency(gs.course_remaining ?? gs.remaining_balance ?? 0)}</span>
                       </div>
                     </div>
 
@@ -701,7 +708,8 @@ export default function GroupDetailsPage() {
                     <th className="p-4">{t('جهة الحجز', 'Method')}</th>
                     <th className="p-4">{t('محفظة التحويل', 'Receiving Wallet')}</th>
                     <th className="p-4 text-center">{t('الإيصال', 'Receipt')}</th>
-                    <th className="p-4">{t('المسدد', 'Paid')}</th>
+                    <th className="p-4">{t('مسدد كورس', 'Course Paid')}</th>
+                    <th className="p-4 text-amber-700">{t('مسدد ماتريال', 'Material Paid')}</th>
                     <th className="p-4">{t('المتبقي', 'Remaining')}</th>
                     <th className="p-4">{t('الحالة', 'Status')}</th>
                     <th className="p-4 text-left">{t('الإجراءات', 'Actions')}</th>
@@ -761,8 +769,16 @@ export default function GroupDetailsPage() {
                             )}
                           </button>
                         </td>
-                        <td className="p-4 font-black text-emerald-600">{formatCurrency(gs.total_paid || 0)}</td>
-                        <td className="p-4 font-black text-rose-600">{formatCurrency(gs.remaining_balance || 0)}</td>
+                        <td className="p-4 font-black text-emerald-600">{formatCurrency(gs.course_paid ?? gs.total_paid ?? 0)}</td>
+                        <td className="p-4 font-black text-amber-700">{formatCurrency(gs.material_paid ?? 0)}</td>
+                        <td className="p-4">
+                          <div className="font-black text-rose-600">{formatCurrency(gs.course_remaining ?? gs.remaining_balance ?? 0)}</div>
+                          {(gs.material_remaining || 0) > 0 && (
+                            <span className="text-[10px] font-bold text-amber-700 block mt-0.5">
+                              + ماتريال {formatCurrency(gs.material_remaining || 0)}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-4">
                           {isCompleted ? (
                             <StatusBadge status="completed" type="enrollment" />
@@ -861,7 +877,7 @@ export default function GroupDetailsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">سعر الكورس</label>
                   <input
@@ -883,12 +899,22 @@ export default function GroupDetailsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">المبلغ المسدد حتى الآن</label>
+                  <label className="block font-bold text-emerald-700 mb-1">مسدد كورس</label>
                   <input
                     type="number"
                     value={editPaidAmount}
                     onChange={e => setEditPaidAmount(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-emerald-600"
+                    className="w-full p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-amber-800 mb-1">مسدد ماتريال</label>
+                  <input
+                    type="number"
+                    value={editMaterialPaidAmount}
+                    onChange={e => setEditMaterialPaidAmount(Number(e.target.value))}
+                    className="w-full p-2.5 bg-amber-50/50 border border-amber-200 rounded-xl text-xs font-bold text-amber-700"
                   />
                 </div>
               </div>

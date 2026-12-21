@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { getGroups, createGroup, deleteGroup, resetAllGroups } from '@/services/group-service';
+import { ARABIC_MONTHS, extractYearMonth } from '@/services/finance-service';
 import { getCurrentUser } from '@/services/auth-service';
 import { Group, GroupStatus } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -43,6 +44,7 @@ export default function GroupsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [monthFilter, setMonthFilter] = useState<string>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<Group | null>(null);
@@ -62,8 +64,8 @@ export default function GroupsPage() {
     start_time: '07:00 PM',
     end_time: '08:30 PM',
     total_sessions: 8,
-    course_price: 0,
-    material_price: 0,
+    course_price: 750,
+    material_price: 50,
     days: ['Sunday', 'Wednesday'],
     notes: '',
   });
@@ -121,12 +123,38 @@ export default function GroupsPage() {
     setIsEditModalOpen(true);
   };
 
+  // Available months dynamically extracted from groups start_date (newest first)
+  const availableMonths = useMemo(() => {
+    const map = new Map<string, number>();
+    groups.forEach(g => {
+      const { yearMonth } = extractYearMonth(g.start_date);
+      if (yearMonth) {
+        map.set(yearMonth, (map.get(yearMonth) || 0) + 1);
+      }
+    });
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([key, count]) => {
+        const [y, m] = key.split('-');
+        const monthObj = ARABIC_MONTHS.find(am => am.num === m);
+        return {
+          key,
+          label: monthObj ? `${monthObj.name} ${y}` : key,
+          count,
+        };
+      });
+  }, [groups]);
+
   // Performance memoization for filtered groups
   const filteredGroups = useMemo(() => {
     let list = groups;
 
     if (statusFilter !== 'all') {
       list = list.filter(g => g.status === statusFilter);
+    }
+
+    if (monthFilter !== 'all') {
+      list = list.filter(g => extractYearMonth(g.start_date).yearMonth === monthFilter);
     }
 
     if (search.trim()) {
@@ -141,7 +169,31 @@ export default function GroupsPage() {
     }
 
     return list;
-  }, [groups, search, statusFilter]);
+  }, [groups, search, statusFilter, monthFilter]);
+
+  // Group filtered groups into monthly buckets for clean section display
+  const groupedByMonth = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; items: Group[] }>();
+    filteredGroups.forEach(g => {
+      const { yearMonth } = extractYearMonth(g.start_date);
+      const key = yearMonth || 'other';
+      if (!map.has(key)) {
+        if (key === 'other') {
+          map.set(key, { key, label: 'غير محدد التاريخ', items: [] });
+        } else {
+          const [y, m] = key.split('-');
+          const monthObj = ARABIC_MONTHS.find(am => am.num === m);
+          map.set(key, { key, label: monthObj ? `${monthObj.name} ${y}` : key, items: [] });
+        }
+      }
+      map.get(key)!.items.push(g);
+    });
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.key === 'other') return 1;
+      if (b.key === 'other') return -1;
+      return b.key.localeCompare(a.key);
+    });
+  }, [filteredGroups]);
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,8 +233,8 @@ export default function GroupsPage() {
         start_time: '07:00 PM',
         end_time: '08:30 PM',
         total_sessions: 8,
-        course_price: 0,
-        material_price: 0,
+        course_price: 750,
+        material_price: 50,
         days: ['Sunday', 'Wednesday'],
         notes: '',
       });
@@ -285,16 +337,72 @@ export default function GroupsPage() {
         </div>
       </div>
 
-      {/* Groups Grid (Mobile-First Cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-        {filteredGroups.length === 0 ? (
-          <div className="col-span-full bg-white p-8 sm:p-12 rounded-3xl border border-slate-200 text-center">
-            <Users2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-700 font-extrabold text-sm sm:text-base">لا توجد مجموعات مطابقة للبحث</p>
-            <p className="text-xs text-slate-400 mt-1">جرب تغيير كلمات البحث أو أنشئ مجموعة جديدة</p>
-          </div>
-        ) : (
-          filteredGroups.map(group => (
+      {/* Month Filter Tabs */}
+      {availableMonths.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            onClick={() => setMonthFilter('all')}
+            className={`px-4 py-2 rounded-xl text-xs font-black border transition-all flex-shrink-0 flex items-center gap-1.5 ${
+              monthFilter === 'all'
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>كل الشهور ({groups.length})</span>
+          </button>
+          {availableMonths.map(m => (
+            <button
+              key={m.key}
+              onClick={() => setMonthFilter(m.key)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex-shrink-0 flex items-center gap-1.5 ${
+                monthFilter === m.key
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/50'
+              }`}
+            >
+              <span>{m.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                  monthFilter === m.key
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {m.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Groups Grid Separated by Month */}
+      {filteredGroups.length === 0 ? (
+        <div className="bg-white p-8 sm:p-12 rounded-3xl border border-slate-200 text-center">
+          <Users2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+          <p className="text-slate-700 font-extrabold text-sm sm:text-base">لا توجد مجموعات مطابقة للبحث</p>
+          <p className="text-xs text-slate-400 mt-1">جرب تغيير كلمات البحث أو الشهر أو أنشئ مجموعة جديدة</p>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {groupedByMonth.map(section => (
+            <div key={section.key} className="space-y-4">
+              {/* Month Section Header */}
+              <div className="flex items-center justify-between bg-slate-100/80 border border-slate-200/80 px-4 py-2.5 rounded-2xl">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 bg-blue-600 text-white rounded-lg">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <h2 className="font-black text-sm sm:text-base text-slate-900">{section.label}</h2>
+                </div>
+                <span className="text-xs font-black text-blue-700 bg-blue-50 px-3 py-1 rounded-xl border border-blue-200/70">
+                  {section.items.length} {section.items.length === 1 ? 'مجموعة' : 'مجموعات'}
+                </span>
+              </div>
+
+              {/* Cards Grid for this Month */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                {section.items.map(group => (
             <div
               key={group.id}
               className="relative bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs hover-lift shine-sweep p-4 sm:p-5 flex flex-col justify-between group overflow-hidden transition-all duration-300 hover:border-blue-300/80"
@@ -385,9 +493,12 @@ export default function GroupsPage() {
                 )}
               </div>
             </div>
-          ))
-        )}
-      </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* CREATE GROUP MODAL (RESPONSIVE 1-COL MOBILE, 2-COL DESKTOP) */}
       {isModalOpen && (

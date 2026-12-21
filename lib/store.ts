@@ -559,7 +559,20 @@ class SystemStore {
 
   // Groups
   getGroups(): Group[] {
-    return this.getItem('groups', INITIAL_GROUPS);
+    const groups: Group[] = this.getItem('groups', INITIAL_GROUPS);
+    let changed = false;
+    const updated = groups.map(g => {
+      if (g.course_price === 800) {
+        changed = true;
+        return { ...g, course_price: 750, material_price: 50 };
+      }
+      return g;
+    });
+    if (changed) {
+      this.setItem('groups', updated);
+      return updated;
+    }
+    return groups;
   }
   saveGroups(groups: Group[]) {
     this.setItem('groups', groups);
@@ -583,7 +596,20 @@ class SystemStore {
 
   // Group Students (Enrollments)
   getGroupStudents(): GroupStudent[] {
-    return this.getItem('group_students', INITIAL_GROUP_STUDENTS);
+    const list: GroupStudent[] = this.getItem('group_students', INITIAL_GROUP_STUDENTS);
+    let changed = false;
+    const updated = list.map(gs => {
+      if (gs.course_price === 800) {
+        changed = true;
+        return { ...gs, course_price: 750, material_price: 50 };
+      }
+      return gs;
+    });
+    if (changed) {
+      this.setItem('group_students', updated);
+      return updated;
+    }
+    return list;
   }
   saveGroupStudents(gs: GroupStudent[]) {
     this.setItem('group_students', gs);
@@ -591,7 +617,45 @@ class SystemStore {
 
   // Payments
   getPayments(): Payment[] {
-    return this.getItem('payments', INITIAL_PAYMENTS);
+    const payments: Payment[] = this.getItem('payments', INITIAL_PAYMENTS);
+    const existingIds = new Set(payments.map(p => p.id));
+    let changed = false;
+    const newMaterialPayments: Payment[] = [];
+
+    const updated = payments.map(p => {
+      if (p.payment_type !== 'material' && p.amount === 800) {
+        changed = true;
+        const matId = `${p.id}-mat`;
+        if (!existingIds.has(matId)) {
+          newMaterialPayments.push({
+            id: matId,
+            group_student_id: p.group_student_id,
+            amount: 50,
+            payment_date: p.payment_date,
+            payment_method: p.payment_method,
+            payment_type: 'material',
+            receiving_account_id: p.receiving_account_id,
+            custom_receiving_account: p.custom_receiving_account,
+            receipt_url: p.receipt_url,
+            created_by: p.created_by,
+            created_by_name: p.created_by_name,
+            status: p.status,
+            notes: 'ماتريال (فصل تلقائي 50 ج.م من 800 ج.م)',
+            created_at: p.created_at,
+            updated_at: new Date().toISOString(),
+          });
+        }
+        return { ...p, amount: 750, payment_type: 'course' as const };
+      }
+      return p;
+    });
+
+    if (changed) {
+      const merged = [...updated, ...newMaterialPayments];
+      this.setItem('payments', merged);
+      return merged;
+    }
+    return payments;
   }
   savePayments(payments: Payment[]) {
     this.setItem('payments', payments);

@@ -292,6 +292,7 @@ export function updateStudentEnrollmentDetails(
     receiving_account_id?: string;
     custom_receiving_account?: string;
     paid_amount?: number;
+    material_paid_amount?: number;
     course_price?: number;
     material_price?: number;
   }
@@ -335,26 +336,27 @@ export function updateStudentEnrollmentDetails(
   groupStudents[index] = gs;
   store.saveGroupStudents(groupStudents);
 
-  // 3. Update Payments & Paid Amount if provided
+  // 3. Update Payments & Paid Amount (separated by course vs material)
   const payments = store.getPayments();
-  const studentPayments = payments.filter(p => p.group_student_id === groupStudentId && p.status === 'valid');
+  const coursePayments = payments.filter(p => p.group_student_id === groupStudentId && p.status === 'valid' && p.payment_type !== 'material');
+  const materialPayments = payments.filter(p => p.group_student_id === groupStudentId && p.status === 'valid' && p.payment_type === 'material');
 
   if (updates.paid_amount !== undefined && updates.paid_amount >= 0) {
-    if (studentPayments.length > 0) {
-      // Update primary payment amount
-      const primary = studentPayments[0];
+    if (coursePayments.length > 0) {
+      const primary = coursePayments[0];
       primary.amount = updates.paid_amount;
+      primary.payment_type = 'course';
       if (updates.receiving_account_id) primary.receiving_account_id = updates.receiving_account_id;
       if (updates.custom_receiving_account !== undefined) primary.custom_receiving_account = updates.custom_receiving_account.trim();
       primary.updated_at = new Date().toISOString();
     } else if (updates.paid_amount > 0) {
-      // Create a new payment record
       const newPay: Payment = {
         id: `pay-${Date.now()}`,
         group_student_id: groupStudentId,
         amount: updates.paid_amount,
         payment_date: updates.booking_date || new Date().toISOString().split('T')[0],
         payment_method: updates.booking_method === 'V.cash' ? 'Vodafone Cash' : 'Cash',
+        payment_type: 'course',
         receiving_account_id: updates.receiving_account_id || 'acc-center-cash',
         custom_receiving_account: updates.custom_receiving_account?.trim(),
         created_by: currentUser?.id,
@@ -365,16 +367,39 @@ export function updateStudentEnrollmentDetails(
       payments.unshift(newPay);
     }
   } else {
-    // Just update receiving accounts
-    studentPayments.forEach(p => {
-      if (updates.receiving_account_id) {
-        p.receiving_account_id = updates.receiving_account_id;
-      }
-      if (updates.custom_receiving_account !== undefined) {
-        p.custom_receiving_account = updates.custom_receiving_account.trim();
-      }
+    coursePayments.forEach(p => {
+      if (updates.receiving_account_id) p.receiving_account_id = updates.receiving_account_id;
+      if (updates.custom_receiving_account !== undefined) p.custom_receiving_account = updates.custom_receiving_account.trim();
       p.updated_at = new Date().toISOString();
     });
+  }
+
+  if (updates.material_paid_amount !== undefined && updates.material_paid_amount >= 0) {
+    if (materialPayments.length > 0) {
+      const primaryMat = materialPayments[0];
+      primaryMat.amount = updates.material_paid_amount;
+      primaryMat.payment_type = 'material';
+      if (updates.receiving_account_id) primaryMat.receiving_account_id = updates.receiving_account_id;
+      if (updates.custom_receiving_account !== undefined) primaryMat.custom_receiving_account = updates.custom_receiving_account.trim();
+      primaryMat.updated_at = new Date().toISOString();
+    } else if (updates.material_paid_amount > 0) {
+      const newMatPay: Payment = {
+        id: `pay-${Date.now()}-mat`,
+        group_student_id: groupStudentId,
+        amount: updates.material_paid_amount,
+        payment_date: updates.booking_date || new Date().toISOString().split('T')[0],
+        payment_method: updates.booking_method === 'V.cash' ? 'Vodafone Cash' : 'Cash',
+        payment_type: 'material',
+        receiving_account_id: updates.receiving_account_id || 'acc-center-cash',
+        custom_receiving_account: updates.custom_receiving_account?.trim(),
+        created_by: currentUser?.id,
+        status: 'valid',
+        notes: 'ماتريال',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      payments.unshift(newMatPay);
+    }
   }
 
   store.savePayments(payments);
