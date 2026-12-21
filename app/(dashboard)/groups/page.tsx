@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { getGroups, createGroup, deleteGroup, resetAllGroups } from '@/services/group-service';
-import { ARABIC_MONTHS, extractYearMonth, getAvailableFinancialYears } from '@/services/finance-service';
+import { ARABIC_MONTHS, getGroupMonthYear, getAvailableFinancialYears } from '@/services/finance-service';
 import { store } from '@/lib/store';
 import { getCurrentUser } from '@/services/auth-service';
 import { Group, GroupStatus } from '@/types';
@@ -184,11 +184,11 @@ export default function GroupsPage() {
     }
   };
 
-  // Count groups per month for the selected year
+  // Count groups per month for the selected year (based on group name first, fallback to start_date)
   const monthCountsForSelectedYear = useMemo(() => {
     const map = new Map<string, number>();
     groups.forEach(g => {
-      const { year, month } = extractYearMonth(g.start_date);
+      const { year, month } = getGroupMonthYear(g);
       if (year === selectedYear && month) {
         map.set(month, (map.get(month) || 0) + 1);
       }
@@ -197,7 +197,7 @@ export default function GroupsPage() {
   }, [groups, selectedYear]);
 
   const yearTotalCount = useMemo(() => {
-    return groups.filter(g => extractYearMonth(g.start_date).year === selectedYear).length;
+    return groups.filter(g => getGroupMonthYear(g).year === selectedYear).length;
   }, [groups, selectedYear]);
 
   // Performance memoization for filtered groups
@@ -209,11 +209,11 @@ export default function GroupsPage() {
     }
 
     if (selectedYear !== 'all') {
-      list = list.filter(g => extractYearMonth(g.start_date).year === selectedYear);
+      list = list.filter(g => getGroupMonthYear(g).year === selectedYear);
     }
 
     if (selectedMonth !== 'all') {
-      list = list.filter(g => extractYearMonth(g.start_date).month === selectedMonth);
+      list = list.filter(g => getGroupMonthYear(g).month === selectedMonth);
     }
 
     if (search.trim()) {
@@ -234,7 +234,7 @@ export default function GroupsPage() {
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, { key: string; label: string; items: Group[] }>();
     filteredGroups.forEach(g => {
-      const { yearMonth } = extractYearMonth(g.start_date);
+      const { yearMonth } = getGroupMonthYear(g);
       const key = yearMonth || 'other';
       if (!map.has(key)) {
         if (key === 'other') {

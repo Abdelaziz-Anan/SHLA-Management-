@@ -346,6 +346,7 @@ export function updateStudentEnrollmentDetails(
       const primary = coursePayments[0];
       primary.amount = updates.paid_amount;
       primary.payment_type = 'course';
+      if (updates.booking_date) primary.payment_date = updates.booking_date;
       if (updates.receiving_account_id) primary.receiving_account_id = updates.receiving_account_id;
       if (updates.custom_receiving_account !== undefined) primary.custom_receiving_account = updates.custom_receiving_account.trim();
       primary.updated_at = new Date().toISOString();

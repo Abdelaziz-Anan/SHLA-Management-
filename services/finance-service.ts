@@ -26,6 +26,58 @@ export function extractYearMonth(dateStr?: string): { year: string; month: strin
   return { year, month, yearMonth: year && month ? `${year}-${month}` : year };
 }
 
+const MONTH_NAME_PATTERNS: Array<{ num: string; regex: RegExp }> = [
+  { num: '01', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:jan|january|يناير)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '02', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:feb|february|فبراير)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '03', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:mar|march|مارس)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '04', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:apr|april|أبريل|ابريل)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '05', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:may|مايو)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '06', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:jun|june|يونيو|يونيه)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '07', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:jul|july|يوليو|يوليه)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '08', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:aug|august|أغسطس|اغسطس)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '09', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:sep|sept|september|سبتمبر)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '10', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:oct|october|أكتوبر|اكتوبر)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '11', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:nov|november|نوفمبر)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+  { num: '12', regex: /(?:^|[^a-zA-Z\u0600-\u06FF])(?:dec|december|ديسمبر)(?:$|[^a-zA-Z\u0600-\u06FF])/i },
+];
+
+/**
+ * Determines which month/year a group belongs to based on its NAME first
+ * (e.g. "Level (1) Nov. 2026" -> 2026-11, "General English Oct" -> YYYY-10),
+ * falling back to start_date if no month name is written in the group name.
+ * Note: This is strictly for categorizing groups in Groups Management and NEVER affects
+ * monthly income calculations, which always follow each payment's actual payment_date.
+ */
+export function getGroupMonthYear(group?: {
+  group_number?: string;
+  course_name?: string;
+  start_date?: string;
+}): { year: string; month: string; yearMonth: string } {
+  if (!group) return { year: '', month: '', yearMonth: '' };
+  const fallback = extractYearMonth(group.start_date);
+  const text = `${group.course_name || ''} ${group.group_number || ''}`;
+
+  let detectedMonth = '';
+  for (const entry of MONTH_NAME_PATTERNS) {
+    if (entry.regex.test(text)) {
+      detectedMonth = entry.num;
+      break;
+    }
+  }
+
+  const yearMatch = text.match(/(20\d{2})/);
+  const detectedYear = yearMatch ? yearMatch[1] : '';
+
+  const year = detectedYear || fallback.year || new Date().getFullYear().toString();
+  const month = detectedMonth || fallback.month;
+
+  return {
+    year,
+    month,
+    yearMonth: year && month ? `${year}-${month}` : year,
+  };
+}
+
 export function getAvailableFinancialYears(): string[] {
   const years = new Set<string>();
   const currentYear = new Date().getFullYear().toString();
@@ -47,7 +99,7 @@ export function getAvailableFinancialYears(): string[] {
 
   const groups = store.getGroups();
   groups.forEach(g => {
-    const ym = extractYearMonth(g.start_date);
+    const ym = getGroupMonthYear(g);
     if (ym.year) years.add(ym.year);
   });
 
@@ -169,16 +221,15 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
   const groupMap = new Map(groups.map(g => [g.id, g]));
   const periodGroups = periodPrefix
     ? groups.filter(g => {
-        const { yearMonth, year } = extractYearMonth(g.start_date);
+        const { yearMonth, year } = getGroupMonthYear(g);
         return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
       })
     : groups;
   const periodGroupStudents = periodPrefix
     ? groupStudents.filter(gs => {
         const g = groupMap.get(gs.group_id);
-        const targetDate = g?.start_date || gs.booking_date;
-        const { yearMonth, year } = extractYearMonth(targetDate);
-        return yearMonth.startsWith(periodPrefix) || year === periodPrefix;
+        const ym = g ? getGroupMonthYear(g) : extractYearMonth(gs.booking_date);
+        return ym.yearMonth.startsWith(periodPrefix) || ym.year === periodPrefix;
       })
     : groupStudents;
 
