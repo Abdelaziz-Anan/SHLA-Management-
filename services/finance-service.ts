@@ -99,13 +99,15 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
 
   for (let i = 0; i < payments.length; i++) {
     const p = payments[i];
+    if (p.payment_type === 'material') {
+      // Material payments are tracked separately and MUST NOT count toward income/revenue
+      materialCollected += p.amount;
+      continue;
+    }
+
     const acc = p.receiving_account_id ? accountMap.get(p.receiving_account_id) : undefined;
     totalCollected += p.amount;
-    if (p.payment_type === 'material') {
-      materialCollected += p.amount;
-    } else {
-      courseCollected += p.amount;
-    }
+    courseCollected += p.amount;
     const isCenterAccount =
       acc?.owner_type === 'center' ||
       p.receiving_account_id === 'acc-center-cash' ||
@@ -158,7 +160,7 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     }
   }
 
-  // Outstanding dues separated by course vs material
+  // Outstanding dues (course only — material price MUST NOT count toward income/debt)
   const groupMap = new Map(groups.map(g => [g.id, g]));
   let totalOutstanding = 0;
   let courseOutstanding = 0;
@@ -173,12 +175,14 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     const mRem = Math.max(0, matPrice - mPaid);
     courseOutstanding += cRem;
     materialOutstanding += mRem;
-    totalOutstanding += cRem + mRem;
+    totalOutstanding += cRem;
   }
 
   // Active enrolled students count
   const activeEnrolledStudentIds = new Set(groupStudents.filter(gs => gs.status === 'active').map(gs => gs.student_id));
   const activeStudentCount = activeEnrolledStudentIds.size;
+
+  const coursePaymentCount = payments.filter(p => p.payment_type !== 'material').length;
 
   return {
     total_collected: totalCollected,
@@ -191,7 +195,7 @@ export function getFinanceSummary(filter?: string | FinancialPeriodFilter): Fina
     total_outstanding_students: totalOutstanding,
     course_outstanding: courseOutstanding,
     material_outstanding: materialOutstanding,
-    payment_count: payments.length,
+    payment_count: coursePaymentCount,
     student_count: activeStudentCount,
     group_count: groups.length,
   };

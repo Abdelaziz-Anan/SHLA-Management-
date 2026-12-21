@@ -80,9 +80,8 @@ export function getGroupStudentsWithDetails(
     const material_price = gs.material_price ?? group?.material_price ?? 0;
     const course_remaining = Math.max(0, gs.course_price - course_paid);
     const material_remaining = Math.max(0, material_price - material_paid);
-    const total_due = gs.course_price + material_price;
-    const remaining_balance = course_remaining + material_remaining;
-    const payment_status = getPaymentStatus(total_due, total_paid);
+    const remaining_balance = course_remaining;
+    const payment_status = getPaymentStatus(gs.course_price, course_paid);
 
     // Resolve receiving account display
     const firstPay = studentPayments[0];
@@ -153,9 +152,8 @@ export function getGroupStudentById(id: string): GroupStudent | null {
   const material_price = gs.material_price ?? group?.material_price ?? 0;
   const course_remaining = Math.max(0, gs.course_price - course_paid);
   const material_remaining = Math.max(0, material_price - material_paid);
-  const total_due = gs.course_price + material_price;
-  const remaining_balance = course_remaining + material_remaining;
-  const payment_status = getPaymentStatus(total_due, total_paid);
+  const remaining_balance = course_remaining;
+  const payment_status = getPaymentStatus(gs.course_price, course_paid);
 
   const firstPay = studentPayments[0];
   let receiving_account_number = '-';

@@ -416,29 +416,29 @@ export default function GroupsPage() {
                 </div>
               )}
 
-              {/* Full-width Enlarged Group Name */}
+              {/* Full-width Enlarged Group Number / Name */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1.5 text-xs sm:text-sm">اسم الجروب / الكورس *</label>
+                <label className="block font-bold text-slate-700 mb-1.5 text-xs sm:text-sm">رقم / اسم المجموعة *</label>
                 <input
                   type="text"
                   required
-                  placeholder="مثال: General English (Adults) - Group A"
-                  value={formData.course_name}
-                  onChange={e => setFormData({ ...formData, course_name: e.target.value })}
+                  placeholder="مثال: General English (Adults) - Level 2"
+                  value={formData.group_number}
+                  onChange={e => setFormData({ ...formData, group_number: e.target.value })}
                   className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-sm sm:text-base font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
                 />
               </div>
 
+              {/* Course Name & Level */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">رقم المجموعة *</label>
+                  <label className="block font-bold text-slate-700 mb-1">اسم الكورس *</label>
                   <input
                     type="text"
                     required
-                    placeholder="مثال: 221"
-                    value={formData.group_number}
-                    onChange={e => setFormData({ ...formData, group_number: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    value={formData.course_name}
+                    onChange={e => setFormData({ ...formData, course_name: e.target.value })}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-blue-500 focus:bg-white"
                   />
                 </div>
 
@@ -453,6 +453,7 @@ export default function GroupsPage() {
                 </div>
               </div>
 
+              {/* Course Price & Material Price side-by-side (Material excluded from income) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">سعر الكورس (EGP) *</label>
@@ -471,11 +472,11 @@ export default function GroupsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-amber-800 mb-1">سعر الماتريال / الكتب (EGP)</label>
+                  <label className="block font-bold text-amber-800 mb-1">سعر الماتريال (لا يُحسب في الدخل)</label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    placeholder="مثال: 150 (منفصل عن الكورس)"
+                    placeholder="مثال: 150"
                     value={formData.material_price ? formData.material_price : ''}
                     onChange={e => {
                       const val = e.target.value.replace(/[^0-9]/g, '');

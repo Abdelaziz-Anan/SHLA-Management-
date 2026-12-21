@@ -188,17 +188,10 @@ export default function DashboardPage() {
         <StatCard
           title={t(`إجمالي المقبوضات (${currentMonthObj.name})`, `Total Collected (${currentMonthObj.en})`)}
           value={formatCurrency(monthlySummary.total_collected)}
-          subtitle={
-            (monthlySummary.material_collected || 0) > 0
-              ? t(
-                  `كورس: ${formatCurrency(monthlySummary.course_collected || 0)} • ماتريال: ${formatCurrency(monthlySummary.material_collected || 0)}`,
-                  `Course: ${formatCurrency(monthlySummary.course_collected || 0)} • Material: ${formatCurrency(monthlySummary.material_collected || 0)}`
-                )
-              : t(
-                  `${monthlySummary.payment_count} عملية في شهر ${currentMonthObj.name} ${currentYear}`,
-                  `${monthlySummary.payment_count} verified in ${currentMonthObj.en} ${currentYear}`
-                )
-          }
+          subtitle={t(
+            `${monthlySummary.payment_count} عملية في شهر ${currentMonthObj.name} ${currentYear} (بدون الماتريال)`,
+            `${monthlySummary.payment_count} verified in ${currentMonthObj.en} ${currentYear} (excl. material)`
+          )}
           badge={t('الشهر الحالي', 'Current Month')}
           icon={Wallet}
           variant="blue"
